@@ -412,8 +412,9 @@ mod tests {
         // two line-aware diagnostic helpers, the internal memory limit setter, the
         // three compiled-pattern helpers the `preg_grep()` prelude calls, the internal
         // `parse_str()` query parser, and the internal unserialize property store and
-        // PHAR validity probe.
-        assert_eq!(eval_internal, 156);
+        // PHAR validity probe. The ten TLS server session cache, ticket, early-data, and
+        // PSK option setters join the internal eval inventory too.
+        assert_eq!(eval_internal, 166);
         // 30 registry builtins awaiting eval homes, plus the PHP-visible prelude-provided
         // and name-resolver-rewritten functions eval does not reach (see `eval_support`);
         // the ten deprecated `zip_*` procedures are part of that latter group.
@@ -437,8 +438,9 @@ mod tests {
         // builtins as ordinary PCNTL registry operations. +6: `get_debug_type`,
         // `stream_context_set_options`, `stream_socket_get_crypto_status`,
         // `url_percent_encode`, `pack`, and `unpack`; the two internal TLS PSK
-        // stream-context helpers also use the ordinary AOT registry.
-        assert_eq!(aot_registry, 868);
+        // stream-context helpers also use the ordinary AOT registry. The ten TLS
+        // server session cache, ticket, early-data, and PSK option setters join it too.
+        assert_eq!(aot_registry, 878);
         // Compiler transforms, constructs, dedicated syntax, preludes (now including
         // `preg_grep`, the filter surface, and the ten deprecated `zip_*` procedures),
         // and name-resolver rewrites remain outside the ordinary AOT registry. The two
@@ -509,7 +511,9 @@ mod tests {
         // three internal compiled-pattern helpers, the internal `parse_str()` parser, and
         // the internal unserialize property store and PHAR validity probe, plus the ten
         // deprecated `zip_*` procedures whose prelude surface eval does not implement.
-        assert_eq!(unsupported, 552);
+        // The ten TLS server session cache, ticket, early-data, and PSK option setters
+        // have no eval execution route either.
+        assert_eq!(unsupported, 562);
         assert_eq!(
             eval_execution(lookup("strval").expect("strval contract")),
             Some(EvalExecution::Adapter {
