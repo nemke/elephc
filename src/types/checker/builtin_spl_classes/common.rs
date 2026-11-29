@@ -120,6 +120,18 @@ pub(super) fn storage_property_with_default(
     storage_property_with_visibility(name, Some(type_expr), default, Visibility::Private)
 }
 
+/// Builds a protected static storage property with an initializer.
+pub(super) fn static_storage_property(
+    name: &str,
+    type_expr: TypeExpr,
+    default: Expr,
+) -> ClassProperty {
+    let mut property = storage_property_with_default(name, type_expr, Some(default));
+    property.visibility = Visibility::Protected;
+    property.is_static = true;
+    property
+}
+
 /// Provides the Storage property with visibility helper used by the common module.
 pub(super) fn storage_property_with_visibility(
     name: &str,
@@ -313,6 +325,15 @@ pub(super) fn not_expr(value: Expr) -> Expr {
     expr(ExprKind::Not(Box::new(value)))
 }
 
+/// Builds the AST expression for a three-arm ternary.
+pub(super) fn ternary_expr(condition: Expr, then_value: Expr, else_value: Expr) -> Expr {
+    expr(ExprKind::Ternary {
+        condition: Box::new(condition),
+        then_expr: Box::new(then_value),
+        else_expr: Box::new(else_value),
+    })
+}
+
 /// Builds the AST expression for cast.
 pub(super) fn cast_expr(target: CastType, value: Expr) -> Expr {
     expr(ExprKind::Cast {
@@ -497,6 +518,18 @@ pub(super) fn if_stmt(condition: Expr, then_body: Vec<Stmt>, else_body: Option<V
             then_body,
             elseif_clauses: Vec::new(),
             else_body,
+        },
+        crate::span::Span::dummy(),
+    )
+}
+
+/// Builds a `try { … } finally { … }` statement without catch clauses.
+pub(super) fn try_finally_stmt(try_body: Vec<Stmt>, finally_body: Vec<Stmt>) -> Stmt {
+    Stmt::new(
+        StmtKind::Try {
+            try_body,
+            catches: Vec::new(),
+            finally_body: Some(finally_body),
         },
         crate::span::Span::dummy(),
     )
