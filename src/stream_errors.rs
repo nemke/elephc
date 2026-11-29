@@ -44,11 +44,13 @@ pub(crate) fn rewrite(program: Program, version: crate::php_version::PhpVersion)
     crate::magic_constants::walker::walk_program(program, &mut pass)
 }
 
-/// Reports whether the call's first argument is a literal `php://filter/` path.
+/// Reports whether the call's first argument is a literal scheme path that the
+/// codegen lowers outside the runtime `fopen` helper.
 ///
 /// Named arguments are inspected under their `filename` parameter; any other
-/// shape stays with the error-aware wrapper.
-fn is_php_filter_literal_call(args: &[Expr]) -> bool {
+/// shape stays with the error-aware wrapper. `https://` deliberately stays on the
+/// wrapper because that path carries the 8.6 session and early-data options.
+fn is_literal_scheme_call(args: &[Expr]) -> bool {
     let value = match args.first() {
         Some(Expr {
             kind: ExprKind::NamedArg { name, value },
@@ -59,7 +61,12 @@ fn is_php_filter_literal_call(args: &[Expr]) -> bool {
     };
     matches!(
         &value.kind,
-        ExprKind::StringLiteral(text) if text.starts_with("php://filter/")
+        ExprKind::StringLiteral(text)
+            if text.starts_with("data://")
+                || text.starts_with("http://")
+                || text.starts_with("ftp://")
+                || text.starts_with("phar://")
+                || text.starts_with("php://filter/")
     )
 }
 
@@ -127,7 +134,7 @@ impl Pass for Rewriter {
         let replacement = match key.as_str() {
             // A literal `php://filter/...` path needs the builtin's dedicated open path:
             // behind the wrapper it would arrive as an opaque runtime string and fail.
-            "fopen" if self.wrappers.fopen && !is_php_filter_literal_call(&args) => {
+            "fopen" if self.wrappers.fopen && !is_literal_scheme_call(&args) => {
                 Some("__elephc_fopen")
             }
             "stream_context_set_default" if self.wrappers.default_context => {

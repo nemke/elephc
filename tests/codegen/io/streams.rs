@@ -10073,3 +10073,17 @@ fclose($server);
     client.join().expect("TLS client thread");
     assert_eq!(out, "server-ok\ngot:ping\n");
 }
+
+/// The 8.6 stream-error wrapper must keep literal scheme paths on the builtin
+/// lowering; `data://` is the regression probe for that rule.
+#[test]
+fn test_fopen_literal_data_scheme_php86() {
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+$fp = fopen('data://text/plain,hello', 'r');
+echo $fp === false ? "fail\n" : stream_get_contents($fp), "\n";
+"#,
+        elephc::php_version::PhpVersion::Php86,
+    );
+    assert_eq!(out, "hello\n");
+}
