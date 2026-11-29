@@ -496,7 +496,15 @@ fn try_compile_source_to_asm_with_defines_repr_inner(
         &mut prelude_inventory,
     );
     let resolved = elephc::array_prelude::inject_if_used(resolved, &mut prelude_inventory);
-    let resolved = if source.contains("ini_get") || source.contains("ini_set") {
+    let resolved = elephc::error_args_prelude::inject_if_used(resolved, php_version, &mut prelude_inventory);
+    let resolved = if source.contains("ini_get")
+        || source.contains("ini_set")
+        || resolved.iter().any(|stmt| matches!(
+            &stmt.kind,
+            elephc::parser::ast::StmtKind::FunctionDecl { name, .. }
+                if name == "__elephc_error_args_begin"
+        ))
+    {
         // Mirror `pipeline::compile`: the probe lets an autoloaded class file select the
         // OPcache/INI prelude even when the entry program does not name it.
         let autoloaded_preludes = elephc::autoload::prelude_probe::autoloaded_preludes(
@@ -1580,6 +1588,56 @@ pub(crate) fn compile_and_run_with_regex_and_php_version(
     );
     let _ = fs::remove_dir_all(&dir);
     output
+}
+
+/// Compiles and captures a fixture with an explicit PHP version and INI overrides.
+pub(crate) fn compile_and_run_capture_with_php_version_and_ini(
+    source: &str,
+    php_version: elephc::php_version::PhpVersion,
+    ini: &[(String, String)],
+) -> ProgramOutput {
+    TEST_INI_OVERRIDES.with(|slot| *slot.borrow_mut() = ini.to_vec());
+    elephc::codegen::set_ini_overrides(ini.to_vec());
+    let _guard = IniOverrideGuard;
+    let id = TEST_ID.fetch_add(1, Ordering::SeqCst);
+    let tid = std::thread::current().id();
+    let pid = std::process::id();
+    let dir = std::env::temp_dir().join(format!(
+        "elephc_test_php_version_ini_{}_{:?}_{}",
+        pid, tid, id
+    ));
+    fs::create_dir_all(&dir).unwrap();
+
+    let (user_asm, runtime_asm, requirements) =
+        compile_source_to_asm_with_defines_repr_and_php_version(
+            source,
+            &dir,
+            &HashSet::new(),
+            8_388_608,
+            false,
+            false,
+            default_null_repr(),
+            php_version,
+        );
+    let runtime_obj = runtime_obj_for_asm(&runtime_asm);
+    let output = assemble_and_run_capture(
+        &user_asm,
+        &runtime_obj,
+        &dir,
+        &requirements,
+        &default_link_paths(),
+        &[],
+    );
+    let _ = fs::remove_dir_all(&dir);
+    output
+}
+
+/// Compiles and captures a fixture with an explicit PHP compatibility version.
+pub(crate) fn compile_and_run_capture_with_php_version(
+    source: &str,
+    php_version: elephc::php_version::PhpVersion,
+) -> ProgramOutput {
+    compile_and_run_capture_with_php_version_and_ini(source, php_version, &[])
 }
 
 /// Compiles and runs PHP source with an explicit PHP compatibility version.

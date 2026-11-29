@@ -98,6 +98,7 @@ pub(crate) fn emit_runtime_data_fixed(
         "__elephc_stream_write_requested",
         "__elephc_stream_write_missing",
         "__elephc_stream_write_class",
+        "__elephc_error_args",
     ] {
         out.push_str(&comm_directive(&crate::names::ir_global_symbol(name), 8, target));
     }
@@ -1093,6 +1094,7 @@ pub(crate) fn emit_runtime_data_fixed(
     out.push_str(".globl _diag_file_get_contents_failed_msg\n_diag_file_get_contents_failed_msg:\n    .ascii \"Warning: file_get_contents(): Failed to open stream\\n\"\n");
     out.push_str(".globl _diag_fgc_wrapper_prefix\n_diag_fgc_wrapper_prefix:\n    .ascii \"Warning: file_get_contents(\"\n");
     out.push_str(".globl _diag_fgc_wrapper_suffix\n_diag_fgc_wrapper_suffix:\n    .ascii \"): Failed to open stream: operation failed\\n\"\n");
+    out.push_str(".globl _diag_fgc_args_suffix\n_diag_fgc_args_suffix:\n    .ascii \"): Failed to open stream\\n\"\n");
     out.push_str(".globl _diag_fopen_failed_msg\n_diag_fopen_failed_msg:\n    .ascii \"Warning: fopen(): Failed to open stream\\n\"\n");
     out.push_str(".globl _simplexml_wrapper_init_message\n_simplexml_wrapper_init_message:\n    .ascii \"SimpleXMLElement is not properly initialized\"\n");
     out.push_str(".globl _simplexml_wrapper_context_message\n_simplexml_wrapper_context_message:\n    .ascii \"It's not possible to assign a complex type to properties, resource given\"\n");

@@ -60,6 +60,7 @@ mod codegen {
     mod time_duration_php_src;
     mod time_duration_serialization;
     mod php86_argument_validation;
+    mod php86_error_include_args;
     mod system;
     mod json;
     mod preg_errors_grep;

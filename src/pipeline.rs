@@ -568,6 +568,9 @@ fn compile_config(mut config: CliConfig, entry: EntryKind<'_>) {
     // The tokenizer memory guard reads `memory_limit` through Core INI. When the user configured
     // a limit but the program itself never mentions `ini_get`, force that surface so the guard
     // sees the configured value instead of the compiled heap size.
+    // PHP 8.6's `error_include_args` formatter references `ini_get()`; inject it before the
+    // OPcache/INI prelude so that reference selects the shared INI surface.
+    let ast = crate::error_args_prelude::inject_if_used(ast, php_version, &mut prelude_inventory);
     let force_ini_get = ini_overrides
         .iter()
         .any(|(name, _)| name.eq_ignore_ascii_case("memory_limit"))

@@ -1176,7 +1176,8 @@ real-world validation rather than by speculative pass work.
 - [x] `__construct()` / `__destruct()` return-value deprecation — startup diagnostics for value returns and generator bodies
 - [x] `mysqli_quote_string()` / `mysqli::quote_string()` — single-quote-wrapped escape through the existing charset-aware mysqli escape path
 - [x] Secure session ini defaults (`use_strict_mode`, `cookie_httponly`, `cookie_samesite`) — profile-gated bootstrap defaults for the web runtime
-- [ ] `error_include_args` argument rendering — the directive is registered with its `0` default and runtime overrides; PHP 8.6 also inserts the evaluated arguments of the current internal function into every `php_error_docref` warning, which needs the trace-argument formatter and a call-site argument recorder
+- [x] `error_include_args` first path — the 8.6 directive renders the evaluated `file_get_contents()` arguments in its "Failed to open stream" docref warning, with php-src's string/control escaping, default 15-byte truncation, scalar/array/object/enum formatting, and both `ini_set()` and `--ini` control; the 8.5 profile keeps the static warning
+- [ ] `error_include_args` remaining docref warnings — extend the same formatter/recorder to the other `php_error_docref` producers (`fopen`, `unlink`, the stream wrappers, and the prelude warnings) once each warning site carries its evaluated arguments
 - [ ] OpenSSL server-side TLS streams — `stream_socket_enable_crypto(..., STREAM_CRYPTO_METHOD_TLS_SERVER)` and the PHP 8.6 `ssl.session_get_cb`, `session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`, and `psk_server_cb` context options; the current libssl stream backend only offers the client `SSL_connect` path
 
 ### curl follow-ups
