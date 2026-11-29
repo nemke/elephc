@@ -112,6 +112,15 @@ pub(super) fn lower(
         RuntimeFnId::TlsSetServerSessionRemoveCb => Some({
             crate::codegen::lower_inst::builtins::tls::lower_tls_set_server_session_remove_cb(ctx, inst)
         }),
+        RuntimeFnId::TlsSetServerPskCb => Some({
+            crate::codegen::lower_inst::builtins::tls::lower_tls_set_server_psk_cb(ctx, inst)
+        }),
+        RuntimeFnId::TlsSetEarlyDataCb => Some({
+            crate::codegen::lower_inst::builtins::tls::lower_tls_set_early_data_cb(ctx, inst)
+        }),
+        RuntimeFnId::TlsSetServerMaxEarlyData => Some({
+            crate::codegen::lower_inst::builtins::tls::lower_tls_set_max_early_data(ctx, inst)
+        }),
         RuntimeFnId::CurlEasySetoptLong => Some({
             crate::codegen::lower_inst::builtins::curl::lower_curl_easy_setopt_long(ctx, inst)
         }),

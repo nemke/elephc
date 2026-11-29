@@ -1293,6 +1293,10 @@ fn context_create_wrapper() -> Stmt {
                 "__elephc_tls_apply_server_session_callbacks",
                 vec![e_var("options")],
             )),
+            s_expr(e_call(
+                "__elephc_tls_apply_server_early_data",
+                vec![e_var("options")],
+            )),
             s_return(e_var("context")),
         ])
         .build()
@@ -1538,6 +1542,26 @@ fn context_set_option_wrapper() -> Stmt {
                         Vec::new(),
                         None,
                     ),
+                    s_if(
+                        e_binop(
+                            e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                            BinOp::And,
+                            e_binop(e_var("option"), BinOp::StrictEq, e_str("psk_server_cb")),
+                        ),
+                        vec![s_assign("convertedValue", e_str(""))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                            BinOp::And,
+                            e_binop(e_var("option"), BinOp::StrictEq, e_str("early_data_cb")),
+                        ),
+                        vec![s_assign("convertedValue", e_str(""))],
+                        Vec::new(),
+                        None,
+                    ),
                     s_assign(
                         "result",
                         e_call(
@@ -1655,6 +1679,57 @@ fn context_set_option_wrapper() -> Stmt {
                         ),
                         vec![s_expr(e_call(
                             "__elephc_tls_set_server_session_remove_cb_cb",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("psk_server_cb")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_set_psk_server_cb_cb",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("early_data_cb")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_set_early_data_cb_cb",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("max_early_data")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_apply_max_early_data",
                             vec![e_var("value")],
                         ))],
                         Vec::new(),

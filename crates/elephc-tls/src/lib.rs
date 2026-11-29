@@ -881,6 +881,38 @@ pub extern "C" fn elephc_tls_set_server_session_remove_cb(
     }
 }
 
+/// Rustls cannot run the libssl server PSK lookup path; the libssl bridge
+/// supplies the real implementation.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_server_psk_cb(
+    descriptor: *mut std::ffi::c_void,
+    adapter: *const std::ffi::c_void,
+) {
+    if !descriptor.is_null() || !adapter.is_null() {
+        crate::error::record("TLS external PSK requires the libssl backend");
+    }
+}
+
+/// Rustls cannot run the libssl server early-data callback path; the libssl
+/// bridge supplies the real implementation.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_early_data_cb(
+    descriptor: *mut std::ffi::c_void,
+    adapter: *const std::ffi::c_void,
+) {
+    if !descriptor.is_null() || !adapter.is_null() {
+        crate::error::record("TLS early data requires the libssl backend");
+    }
+}
+
+/// Rustls has no server-side 0-RTT limit to configure.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_max_early_data(value: i64) {
+    if value != 0 {
+        crate::error::record("TLS early data requires the libssl backend");
+    }
+}
+
 /// Rustls has no TLS 1.3 early-data path in this build.
 #[no_mangle]
 pub extern "C" fn elephc_tls_early_data_status(_handle_id: i64) -> i64 {

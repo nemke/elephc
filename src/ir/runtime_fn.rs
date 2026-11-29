@@ -565,6 +565,12 @@ pub enum RuntimeFnId {
     TlsSetSessionNewCb,
     TlsSetServerSessionGetCb,
     TlsSetServerSessionRemoveCb,
+    /// Installs or clears the normalized `ssl.psk_server_cb` server callback.
+    TlsSetServerPskCb,
+    /// Installs or clears the normalized `ssl.early_data_cb` server callback.
+    TlsSetEarlyDataCb,
+    /// Sets the server `ssl.max_early_data` limit.
+    TlsSetServerMaxEarlyData,
     /// Runs an easy handle's configured transfer to completion.
     CurlEasyPerform,
     /// Takes the `CURLOPT_RETURNTRANSFER`-captured response body from an easy handle.
@@ -1495,6 +1501,15 @@ impl RuntimeFnId {
                 crate::ir::Effects::WRITES_GLOBAL.bits(),
             ),
             RuntimeFnId::TlsSetServerSessionRemoveCb => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetServerPskCb => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetEarlyDataCb => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetServerMaxEarlyData => crate::ir::Effects::from_bits_retain(
                 crate::ir::Effects::WRITES_GLOBAL.bits(),
             ),
             // Clone hooks and property hooks can execute arbitrary user code. I/O effects are
@@ -3032,6 +3047,9 @@ impl RuntimeFnId {
                 | RuntimeFnId::TlsSetSessionNewCb
                 | RuntimeFnId::TlsSetServerSessionGetCb
                 | RuntimeFnId::TlsSetServerSessionRemoveCb
+                | RuntimeFnId::TlsSetServerPskCb
+                | RuntimeFnId::TlsSetEarlyDataCb
+                | RuntimeFnId::TlsSetServerMaxEarlyData
                 // `curl_reset`/`curl_upkeep` answer a bare acceptance flag and
                 // `curl_pause` a bare `CURLcode`; none of the three produces storage.
                 | RuntimeFnId::CurlEasyPause
@@ -3878,6 +3896,9 @@ impl RuntimeFnId {
             RuntimeFnId::TlsSetSessionNewCb => "__elephc_tls_set_session_new_cb",
             RuntimeFnId::TlsSetServerSessionGetCb => "__elephc_tls_set_server_session_get_cb",
             RuntimeFnId::TlsSetServerSessionRemoveCb => "__elephc_tls_set_server_session_remove_cb",
+            RuntimeFnId::TlsSetServerPskCb => "__elephc_tls_set_server_psk_cb",
+            RuntimeFnId::TlsSetEarlyDataCb => "__elephc_tls_set_early_data_cb",
+            RuntimeFnId::TlsSetServerMaxEarlyData => "__elephc_tls_set_max_early_data",
             RuntimeFnId::CurlOptionKind => "__elephc_curl_option_kind",
             RuntimeFnId::CurlEasyId => "__elephc_curl_easy_id",
             RuntimeFnId::CurlMultiInit => "__elephc_curl_multi_init",

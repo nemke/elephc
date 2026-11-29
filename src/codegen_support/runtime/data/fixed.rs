@@ -1349,6 +1349,9 @@ pub(crate) fn emit_runtime_data_fixed(
     out.push_str(&comm_directive("_elephc_tls_set_session_new_cb_fn", 8, target));
     out.push_str(&comm_directive("_elephc_tls_set_server_session_get_cb_fn", 8, target));
     out.push_str(&comm_directive("_elephc_tls_set_server_session_remove_cb_fn", 8, target));
+    out.push_str(&comm_directive("_elephc_tls_set_server_psk_cb_fn", 8, target));
+    out.push_str(&comm_directive("_elephc_tls_set_early_data_cb_fn", 8, target));
+    out.push_str(&comm_directive("_elephc_tls_set_max_early_data_fn", 8, target));
     out.push_str(&comm_directive("_https_early_data_attempted", 8, target));
     out.push_str(&comm_directive("_https_early_data_status", 8, target));
     out.push_str(&comm_directive("_https_early_data_ptr", 8, target));

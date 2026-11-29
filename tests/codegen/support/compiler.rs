@@ -641,7 +641,9 @@ fn try_compile_source_to_asm_with_defines_repr_inner(
             || source.contains("session_new_cb")
             || source.contains("session_id_context")
             || source.contains("session_get_cb")
-            || source.contains("session_remove_cb"))
+            || source.contains("session_remove_cb")
+            || source.contains("max_early_data")
+            || source.contains("early_data_cb"))
     {
         check_result
             .required_libraries

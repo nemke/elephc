@@ -25,7 +25,7 @@ use std::net::{IpAddr, TcpStream};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// Opaque libssl connection.
@@ -111,6 +111,12 @@ const SSL_SESS_CACHE_SERVER: c_long = 2;
 const SSL_CTRL_OPTIONS: c_int = 32;
 /// `SSL_OP_NO_TICKET`: external server caches disable tickets.
 const SSL_OP_NO_TICKET: c_long = 0x0000_4000;
+/// `SSL_READ_EARLY_DATA_ERROR`.
+const SSL_READ_EARLY_DATA_ERROR: c_int = 0;
+/// `SSL_READ_EARLY_DATA_SUCCESS`.
+const SSL_READ_EARLY_DATA_SUCCESS: c_int = 1;
+/// `PHP_OPENSSL_EARLY_DATA_CHUNK` from php-src's `xp_ssl.c`.
+const PHP_OPENSSL_EARLY_DATA_CHUNK: usize = 16384;
 /// `TLS1_2_VERSION`.
 #[cfg(all(test, elephc_tls_openssl_native))]
 pub(crate) const TLS1_2_VERSION: c_long = 0x0303;
@@ -241,10 +247,10 @@ extern "C" {
         sid_ctx_len: u32,
     ) -> c_int;
     fn SSL_accept(ssl: *mut SSL) -> c_int;
-}
-
-#[cfg(all(test, elephc_tls_openssl_native))]
-extern "C" {
+    fn SSL_CTX_set_psk_server_callback(
+        ctx: *mut SSL_CTX,
+        callback: Option<unsafe extern "C" fn(*mut SSL, *const c_char, *mut u8, u32) -> u32>,
+    );
     fn SSL_CTX_set_max_early_data(ctx: *mut SSL_CTX, max_early_data: u32) -> c_int;
     fn SSL_CTX_set_recv_max_early_data(ctx: *mut SSL_CTX, max_early_data: u32) -> c_int;
     fn SSL_read_early_data(
@@ -262,6 +268,10 @@ extern "C" {
             *mut *mut SSL_SESSION,
         ) -> c_int>,
     );
+}
+
+#[cfg(all(test, elephc_tls_openssl_native))]
+extern "C" {
     fn SSL_CTX_set_ciphersuites(ctx: *mut SSL_CTX, suites: *const c_char) -> c_int;
 }
 
@@ -318,6 +328,15 @@ static SERVER_GET_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = OnceLock:
 /// The process-wide `ssl.session_remove_cb` server callback.
 static SERVER_REMOVE_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = OnceLock::new();
 
+/// The process-wide `ssl.psk_server_cb` callback.
+static SERVER_PSK_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = OnceLock::new();
+
+/// The process-wide server `ssl.early_data_cb` callback.
+static SERVER_EARLY_DATA_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = OnceLock::new();
+
+/// The process-wide server `ssl.max_early_data` limit.
+static SERVER_MAX_EARLY_DATA: AtomicU32 = AtomicU32::new(0);
+
 /// Cached server contexts, keyed by certificate/key/session-id-context.
 ///
 /// A server session cache lives on the `SSL_CTX`, so consecutive accepts must reuse
@@ -343,6 +362,16 @@ fn server_remove_callback() -> &'static Mutex<Option<SessionCallback>> {
 /// Returns the process-wide server-context cache.
 fn server_contexts() -> &'static Mutex<HashMap<String, usize>> {
     SERVER_CONTEXTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Returns the process-wide server PSK callback slot.
+fn server_psk_callback() -> &'static Mutex<Option<SessionCallback>> {
+    SERVER_PSK_CALLBACK.get_or_init(|| Mutex::new(None))
+}
+
+/// Returns the process-wide server early-data callback slot.
+fn server_early_data_callback() -> &'static Mutex<Option<SessionCallback>> {
+    SERVER_EARLY_DATA_CALLBACK.get_or_init(|| Mutex::new(None))
 }
 
 /// One PHP-supplied external-PSK callback, decomposed at the PHP layer.
@@ -1476,6 +1505,182 @@ pub unsafe extern "C" fn elephc_tls_attach_fd(_fd: i32, _host: *const u8, _host_
     -1
 }
 
+/// Invokes the server PSK callback and returns its raw PSK bytes.
+///
+/// The PHP wrapper returns `Openssl\Psk::$psk` directly; the client callback's
+/// `identity_len | identity | psk` envelope is not reused here.
+unsafe fn invoke_server_psk(callback: SessionCallback, identity: &[u8]) -> Option<Vec<u8>> {
+    let argument = PskCallArg {
+        tag: 1,
+        lo: identity.as_ptr() as i64,
+        hi: identity.len() as i64,
+    };
+    let mut buffer = vec![0u8; 512];
+    let mut spec = PskCallSpec {
+        argc: 1,
+        argv: &argument as *const PskCallArg,
+        result_kind: PSK_RESULT_STRING,
+        out_buf: buffer.as_mut_ptr(),
+        out_cap: buffer.len() as i64,
+        out_len: 0,
+        status: 0,
+    };
+    let _ = (callback.adapter)(callback.descriptor, ptr::null_mut(), &mut spec);
+    if spec.status != 0 || spec.out_len <= 0 || spec.out_len > spec.out_cap {
+        return None;
+    }
+    Some(buffer[..spec.out_len as usize].to_vec())
+}
+
+/// TLS 1.3 server PSK lookup: asks the PHP `ssl.psk_server_cb`.
+unsafe extern "C" fn server_psk_find_session_cb(
+    ssl: *mut SSL,
+    identity: *const u8,
+    identity_len: usize,
+    session_out: *mut *mut SSL_SESSION,
+) -> c_int {
+    *session_out = ptr::null_mut();
+    let Some(callback) = *server_psk_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    else {
+        return 1;
+    };
+    if identity.is_null() {
+        return 1;
+    }
+    let identity = std::slice::from_raw_parts(identity, identity_len);
+    let Some(psk) = invoke_server_psk(callback, identity) else {
+        // A null identity result lets the handshake fall through, like php-src.
+        return 1;
+    };
+    let Some(session) = build_psk_session(ssl, &psk, ptr::null()) else {
+        return 0;
+    };
+    let max_early_data = SERVER_MAX_EARLY_DATA.load(Ordering::Relaxed);
+    if max_early_data > 0 {
+        SSL_SESSION_set_max_early_data(session, max_early_data);
+    }
+    *session_out = session;
+    1
+}
+
+/// TLS 1.2 (and below) server PSK callback: asks the PHP `ssl.psk_server_cb`.
+unsafe extern "C" fn server_psk_cb(
+    _ssl: *mut SSL,
+    identity: *const c_char,
+    psk_out: *mut u8,
+    max_psk_len: u32,
+) -> u32 {
+    let Some(callback) = *server_psk_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    else {
+        return 0;
+    };
+    if identity.is_null() || psk_out.is_null() {
+        return 0;
+    }
+    let identity = CStr::from_ptr(identity).to_bytes();
+    let Some(psk) = invoke_server_psk(callback, identity) else {
+        return 0;
+    };
+    if psk.len() > max_psk_len as usize {
+        return 0;
+    }
+    ptr::copy_nonoverlapping(psk.as_ptr(), psk_out, psk.len());
+    psk.len() as u32
+}
+
+/// Runs the server handshake, draining TLS 1.3 early data through the PHP callback first.
+///
+/// `SSL_read_early_data` returns `FINISH` immediately on a non-resumed connection,
+/// so the loop is inert unless the client offered 0-RTT.
+unsafe fn server_handshake(ssl: *mut SSL) -> c_int {
+    let max_early_data = SERVER_MAX_EARLY_DATA.load(Ordering::Relaxed);
+    let has_early_callback = server_early_data_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some();
+    if max_early_data == 0 && !has_early_callback {
+        return SSL_accept(ssl);
+    }
+    let mut buffer = vec![0u8; PHP_OPENSSL_EARLY_DATA_CHUNK];
+    loop {
+        let mut readbytes: usize = 0;
+        let result = SSL_read_early_data(
+            ssl,
+            buffer.as_mut_ptr() as *mut c_void,
+            buffer.len(),
+            &mut readbytes,
+        );
+        if result == SSL_READ_EARLY_DATA_ERROR {
+            return 0;
+        }
+        if result == SSL_READ_EARLY_DATA_SUCCESS {
+            if readbytes > 0 {
+                if let Some(callback) = *server_early_data_callback()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                {
+                    let argument = PskCallArg {
+                        tag: 1,
+                        lo: buffer.as_ptr() as i64,
+                        hi: readbytes as i64,
+                    };
+                    let mut spec = PskCallSpec {
+                        argc: 1,
+                        argv: &argument as *const PskCallArg,
+                        result_kind: 0,
+                        out_buf: ptr::null_mut(),
+                        out_cap: 0,
+                        out_len: 0,
+                        status: 0,
+                    };
+                    let _ = (callback.adapter)(callback.descriptor, ptr::null_mut(), &mut spec);
+                }
+            }
+            continue;
+        }
+        break;
+    }
+    SSL_accept(ssl)
+}
+
+/// C ABI: installs or clears the server `ssl.psk_server_cb` callback.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_server_psk_cb(descriptor: *mut c_void, adapter: *const c_void) {
+    let callback = session_callback_from(descriptor, adapter);
+    *server_psk_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = callback;
+    if let Ok(cache) = server_contexts().lock() {
+        for ctx in cache.values() {
+            unsafe { install_server_callbacks(*ctx as *mut SSL_CTX) };
+        }
+    }
+}
+
+/// C ABI: installs or clears the server `ssl.early_data_cb` callback.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_early_data_cb(descriptor: *mut c_void, adapter: *const c_void) {
+    let callback = session_callback_from(descriptor, adapter);
+    *server_early_data_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = callback;
+}
+
+/// C ABI: sets the server `ssl.max_early_data` limit and refreshes cached contexts.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_max_early_data(value: i64) {
+    SERVER_MAX_EARLY_DATA.store(value.max(0) as u32, Ordering::Relaxed);
+    if let Ok(cache) = server_contexts().lock() {
+        for ctx in cache.values() {
+            unsafe { install_server_callbacks(*ctx as *mut SSL_CTX) };
+        }
+    }
+}
+
 /// Creates a server context from the certificate/key paths and optional session id context.
 unsafe fn create_server_ctx(cert: &str, key: &str, sid_ctx: Option<&[u8]>) -> *mut SSL_CTX {
     let ctx = SSL_CTX_new(TLS_server_method());
@@ -1502,6 +1707,13 @@ unsafe fn create_server_ctx(cert: &str, key: &str, sid_ctx: Option<&[u8]>) -> *m
             SSL_CTX_free(ctx);
             return ptr::null_mut();
         }
+    } else if server_psk_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some()
+    {
+        // php-src's `php_openssl_setup_server_psk` default binding.
+        SSL_CTX_set_session_id_context(ctx, b"PHP_PSK".as_ptr(), 7);
     }
     ctx
 }
@@ -1548,6 +1760,20 @@ unsafe fn install_server_callbacks(ctx: *mut SSL_CTX) {
     }
     if has_remove {
         SSL_CTX_sess_set_remove_cb(ctx, Some(server_session_remove_cb));
+    }
+    let max_early_data = SERVER_MAX_EARLY_DATA.load(Ordering::Relaxed);
+    if max_early_data > 0 {
+        SSL_CTX_set_max_early_data(ctx, max_early_data);
+        // Accept as much as we advertise; the libssl default receive limit is 16 KB.
+        SSL_CTX_set_recv_max_early_data(ctx, max_early_data);
+    }
+    let has_psk_server = server_psk_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some();
+    if has_psk_server {
+        SSL_CTX_set_psk_server_callback(ctx, Some(server_psk_cb));
+        SSL_CTX_set_psk_find_session_callback(ctx, Some(server_psk_find_session_cb));
     }
 }
 
@@ -1762,7 +1988,7 @@ unsafe fn attach_server_inner(
         SSL_CTX_free(ctx);
         return -1;
     }
-    let accepted = SSL_accept(ssl);
+    let accepted = server_handshake(ssl);
     if accepted != 1 {
         let error = SSL_get_error(ssl, accepted);
         if error == SSL_ERROR_SYSCALL {

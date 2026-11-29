@@ -9662,3 +9662,267 @@ type-get:ssl.session_get_cb must be a valid callback\n\
 type-remove:ssl.session_remove_cb must be a valid callback\n"
     );
 }
+
+/// Validates the 8.6 server early-data and PSK option contracts.
+#[test]
+fn test_stream_context_ssl_server_early_data_validation_php86() {
+    const NAME: &str = "test_stream_context_ssl_server_early_data_validation_php86";
+    if skip_without_openssl_native(NAME) {
+        return;
+    }
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try {
+    stream_context_create(["ssl" => ["max_early_data" => -1]]);
+    echo "no-value-error\n";
+} catch (ValueError $e) { echo "value:", $e->getMessage(), "\n"; }
+try {
+    stream_context_create(["ssl" => ["max_early_data" => 4294967296]]);
+    echo "no-range-error\n";
+} catch (ValueError $e) { echo "range:", $e->getMessage(), "\n"; }
+try {
+    stream_context_create(["ssl" => ["psk_server_cb" => 42]]);
+    echo "no-psk-error\n";
+} catch (TypeError $e) { echo "type-psk:", $e->getMessage(), "\n"; }
+try {
+    stream_context_create(["ssl" => ["early_data_cb" => 42]]);
+    echo "no-early-error\n";
+} catch (TypeError $e) { echo "type-early:", $e->getMessage(), "\n"; }
+"#,
+        elephc::php_version::PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "value:max_early_data must be between 0 and 4294967295\n\
+range:max_early_data must be between 0 and 4294967295\n\
+type-psk:ssl.psk_server_cb must be a valid callback\n\
+type-early:ssl.early_data_cb must be a valid callback\n"
+    );
+}
+
+/// Authenticates a TLS 1.3 client through `ssl.psk_server_cb`.
+///
+/// The compiled program is the server: the callback receives the client identity and
+/// returns the external `Openssl\Psk`, and the `openssl s_client -psk` client completes
+/// the certificate-less handshake. Skips without `openssl-crypto` or the CLI.
+#[test]
+fn test_stream_socket_enable_crypto_tls_server_psk_callback_php86() {
+    const NAME: &str = "test_stream_socket_enable_crypto_tls_server_psk_callback_php86";
+    if skip_without_openssl_native(NAME) || skip_without_openssl_cli(NAME) {
+        return;
+    }
+    let openssl = openssl_cli_path().expect("checked openssl CLI");
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "elephc_tls_psk_server_{}_{unique}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).expect("create TLS PSK fixture directory");
+    let ready = directory.join("ready");
+    let cert_path = directory.join("cert.pem");
+    let key_path = directory.join("key.pem");
+    std::fs::write(&cert_path, TEST_HTTPS_CERT_PEM).expect("write test certificate");
+    std::fs::write(&key_path, TEST_HTTPS_KEY_PEM).expect("write test key");
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("reserve TLS server port");
+    let port = listener.local_addr().expect("reserved address").port();
+    drop(listener);
+
+    let client_ready = ready.clone();
+    let client_openssl = openssl.to_path_buf();
+    let client = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(300);
+        while !client_ready.exists() {
+            assert!(
+                Instant::now() < deadline,
+                "server never signalled readiness at {client_ready:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let mut command = Command::new(&client_openssl);
+        command
+            .arg("s_client")
+            .args(["-connect", &format!("127.0.0.1:{port}")])
+            .args(["-tls1_3", "-quiet"])
+            .args(["-psk", "736563726574", "-psk_identity", "client"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().expect("spawn openssl s_client");
+        child
+            .stdin
+            .as_mut()
+            .expect("piped s_client stdin")
+            .write_all(b"ping\n")
+            .expect("send ping");
+        let output = child.wait_with_output().expect("wait for openssl s_client");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    });
+
+    let source = r#"<?php
+$server = stream_socket_server("tcp://127.0.0.1:__PORT__");
+if ($server === false) { echo "bind-fail\n"; exit(1); }
+$context = stream_context_create(["ssl" => [
+    "local_cert" => "__CERT__",
+    "local_pk" => "__KEY__",
+    "psk_server_cb" => function ($stream, $identity) {
+        echo "identity:", $identity, "\n";
+        return $identity === "client" ? new Openssl\Psk("secret", "client") : null;
+    },
+]]);
+file_put_contents("__READY__", "1");
+$client = stream_socket_accept($server, 60);
+if ($client === false) { echo "accept-fail\n"; exit(1); }
+$ok = stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
+echo $ok ? "server-ok\n" : "server-fail\n";
+echo "got:", fread($client, 64);
+fwrite($client, "pong\n");
+fclose($client);
+fclose($server);
+"#
+    .replace("__PORT__", &port.to_string())
+    .replace("__CERT__", &cert_path.display().to_string())
+    .replace("__KEY__", &key_path.display().to_string())
+    .replace("__READY__", &ready.display().to_string());
+    let out = compile_and_run_with_php_version(&source, elephc::php_version::PhpVersion::Php86);
+    let client_output = client.join().expect("TLS client thread");
+    let _ = std::fs::remove_dir_all(&directory);
+    assert!(
+        client_output.contains("pong"),
+        "the s_client handshake must complete: {client_output:?}"
+    );
+    assert_eq!(out, "identity:client\nserver-ok\ngot:ping\n");
+}
+
+/// Receives TLS 1.3 0-RTT data through `ssl.max_early_data`/`ssl.early_data_cb`.
+///
+/// The compiled program is the server: the first `openssl s_client` seeds a TLS 1.3
+/// session, and the second replays it with `-early_data`. The callback receives the
+/// 0-RTT payload before `stream_socket_enable_crypto` returns. Skips without
+/// `openssl-crypto` or the CLI.
+#[test]
+fn test_stream_socket_enable_crypto_tls_server_early_data_php86() {
+    const NAME: &str = "test_stream_socket_enable_crypto_tls_server_early_data_php86";
+    if skip_without_openssl_native(NAME) || skip_without_openssl_cli(NAME) {
+        return;
+    }
+    let openssl = openssl_cli_path().expect("checked openssl CLI");
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "elephc_tls_early_data_{}_{unique}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).expect("create TLS early-data fixture directory");
+    let ready = directory.join("ready");
+    let session = directory.join("session.pem");
+    let early_file = directory.join("early.txt");
+    let cert_path = directory.join("cert.pem");
+    let key_path = directory.join("key.pem");
+    std::fs::write(&cert_path, TEST_HTTPS_CERT_PEM).expect("write test certificate");
+    std::fs::write(&key_path, TEST_HTTPS_KEY_PEM).expect("write test key");
+    std::fs::write(&early_file, b"hello").expect("write early data file");
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("reserve TLS server port");
+    let port = listener.local_addr().expect("reserved address").port();
+    drop(listener);
+
+    let client_ready = ready.clone();
+    let client_session = session.clone();
+    let client_early = early_file.clone();
+    let client_openssl = openssl.to_path_buf();
+    let client = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(300);
+        while !client_ready.exists() {
+            assert!(
+                Instant::now() < deadline,
+                "server never signalled readiness at {client_ready:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let mut outputs = Vec::new();
+        for extra in [
+            vec!["-sess_out".to_string(), client_session.display().to_string()],
+            vec![
+                "-sess_in".to_string(),
+                client_session.display().to_string(),
+                "-early_data".to_string(),
+                client_early.display().to_string(),
+            ],
+        ] {
+            let mut command = Command::new(&client_openssl);
+            command
+                .arg("s_client")
+                .args(["-connect", &format!("127.0.0.1:{port}")])
+                .args(["-tls1_3", "-quiet"])
+                .args(&extra)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            let mut child = command.spawn().expect("spawn openssl s_client");
+            child
+                .stdin
+                .as_mut()
+                .expect("piped s_client stdin")
+                .write_all(b"ping\n")
+                .expect("send ping");
+            let output = child.wait_with_output().expect("wait for openssl s_client");
+            outputs.push(String::from_utf8_lossy(&output.stdout).into_owned());
+        }
+        outputs
+    });
+
+    let source = r#"<?php
+$captured = "";
+$server = stream_socket_server("tcp://127.0.0.1:__PORT__");
+if ($server === false) { echo "bind-fail\n"; exit(1); }
+$context = stream_context_create(["ssl" => [
+    "local_cert" => "__CERT__",
+    "local_pk" => "__KEY__",
+    "max_early_data" => 1024,
+    "early_data_cb" => function ($stream, $data) use (&$captured) {
+        $captured .= $data;
+    },
+]]);
+file_put_contents("__READY__", "1");
+for ($i = 0; $i < 2; $i++) {
+    $client = stream_socket_accept($server, 60);
+    if ($client === false) { echo "accept-fail\n"; exit(1); }
+    $ok = stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
+    echo "accept", $i, ":", $ok ? "ok" : "fail", "\n";
+    echo "early:", strlen($captured), "\n";
+    echo "got:", fread($client, 64);
+    fwrite($client, "pong\n");
+    fclose($client);
+}
+fclose($server);
+"#
+    .replace("__PORT__", &port.to_string())
+    .replace("__CERT__", &cert_path.display().to_string())
+    .replace("__KEY__", &key_path.display().to_string())
+    .replace("__READY__", &ready.display().to_string());
+    let out = compile_and_run_with_php_version(&source, elephc::php_version::PhpVersion::Php86);
+    let clients = client.join().expect("TLS client thread");
+    let _ = std::fs::remove_dir_all(&directory);
+    assert!(
+        clients.iter().all(|output| output.contains("pong")),
+        "both s_client runs must complete the handshake: {clients:?}"
+    );
+    assert_eq!(
+        out,
+        "accept0:ok\nearly:0\ngot:ping\naccept1:ok\nearly:5\ngot:ping\n"
+    );
+}

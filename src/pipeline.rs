@@ -1537,5 +1537,7 @@ fn program_uses_libssl_tls(program: &[crate::parser::ast::Stmt]) -> bool {
                 || literal.eq_ignore_ascii_case("session_id_context")
                 || literal.eq_ignore_ascii_case("session_get_cb")
                 || literal.eq_ignore_ascii_case("session_remove_cb")
+                || literal.eq_ignore_ascii_case("max_early_data")
+                || literal.eq_ignore_ascii_case("early_data_cb")
         })
 }

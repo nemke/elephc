@@ -171,6 +171,72 @@ function __elephc_tls_set_server_session_remove_cb_cb($callback) {
     \__elephc_tls_set_server_session_remove_cb(\__elephc_callable_ptr($wrapped), \__elephc_tls_adapter_addr());
 }
 
+function __elephc_tls_set_psk_server_cb_cb($callback) {
+    if ($callback === null) {
+        \__elephc_tls_set_server_psk_cb(0, 0);
+        return;
+    }
+    if (!\is_callable($callback)) {
+        throw new \TypeError("ssl.psk_server_cb must be a valid callback");
+    }
+    $normalized = \__elephc_normalize_callable($callback);
+    $wrapped = function ($stream = null, $identity = null) use ($normalized) {
+        $psk = $normalized($stream, $identity);
+        if ($psk === null) {
+            return null;
+        }
+        if (!\is_a($psk, "Openssl" . "\\" . "Psk")) {
+            throw new \TypeError("PSK callback must return " . "Openssl" . "\\" . "Psk" . " or null");
+        }
+        return $psk->psk;
+    };
+    $wrapped = \__elephc_normalize_callable($wrapped);
+    \__ElephcStreamContexts::$pskCallbacks[] = $wrapped;
+    \__elephc_tls_set_server_psk_cb(\__elephc_callable_ptr($wrapped), \__elephc_tls_adapter_addr());
+}
+
+function __elephc_tls_set_early_data_cb_cb($callback) {
+    if ($callback === null) {
+        \__elephc_tls_set_early_data_cb(0, 0);
+        return;
+    }
+    if (!\is_callable($callback)) {
+        throw new \TypeError("ssl.early_data_cb must be a valid callback");
+    }
+    $normalized = \__elephc_normalize_callable($callback);
+    $wrapped = function ($stream, $data) use ($normalized) {
+        $normalized(null, $data);
+    };
+    $wrapped = \__elephc_normalize_callable($wrapped);
+    \__ElephcStreamContexts::$pskCallbacks[] = $wrapped;
+    \__elephc_tls_set_early_data_cb(\__elephc_callable_ptr($wrapped), \__elephc_tls_adapter_addr());
+}
+
+function __elephc_tls_apply_max_early_data($value) {
+    if ($value === null) {
+        \__elephc_tls_set_max_early_data(0);
+        return;
+    }
+    $value = (int) $value;
+    if ($value < 0 || $value > 4294967295) {
+        throw new \ValueError("max_early_data must be between 0 and 4294967295");
+    }
+    \__elephc_tls_set_max_early_data($value);
+}
+
+function __elephc_tls_apply_server_early_data($options) {
+    $ssl = \is_array($options) ? ($options["ssl"] ?? null) : null;
+    $max = \is_array($ssl) && \array_key_exists("max_early_data", $ssl) ? $ssl["max_early_data"] : null;
+    $early = \is_array($ssl) && \array_key_exists("early_data_cb", $ssl) ? $ssl["early_data_cb"] : null;
+    $psk = \is_array($ssl) && \array_key_exists("psk_server_cb", $ssl) ? $ssl["psk_server_cb"] : null;
+    if ($early !== null && ($max === null || (int) $max === 0)) {
+        $max = 16384;
+    }
+    \__elephc_tls_apply_max_early_data($max);
+    \__elephc_tls_set_early_data_cb_cb($early);
+    \__elephc_tls_set_psk_server_cb_cb($psk);
+}
+
 function __elephc_tls_apply_server_session_callbacks($options) {
     $ssl = \is_array($options) ? ($options["ssl"] ?? null) : null;
     $new = \is_array($ssl) && \array_key_exists("session_new_cb", $ssl) ? $ssl["session_new_cb"] : null;

@@ -265,8 +265,11 @@ during the TLS handshake through the shared callable adapter; TLS 1.3 uses
 `SSL_CTX_set_psk_use_session_callback` and TLS 1.2 uses
 `SSL_CTX_set_psk_client_callback`. elephc passes `null` as the callback's
 `$stream` argument because the TLS socket has no PHP stream resource before the
-handshake completes. `ssl.psk_server_cb` is accepted but unused for client
-streams.
+handshake completes. `ssl.psk_server_cb` is the server-side counterpart: it
+receives the client identity and returns an `Openssl\Psk` (or `null` for an
+unknown identity), and is installed for TLS 1.3
+(`SSL_CTX_set_psk_find_session_callback`) and TLS 1.2 and below
+(`SSL_CTX_set_psk_server_callback`).
 
 PHP 8.6's `ssl.session_new_cb` receives each new TLS session ticket as an
 `Openssl\Session` object. The libssl bridge exports the `SSL_SESSION` to PEM and
@@ -283,17 +286,24 @@ through `SSL_CTX_sess_set_get_cb` and `SSL_CTX_sess_set_remove_cb`, with
 session tickets so every lookup goes through PHP, and reuses one server
 `SSL_CTX` per certificate/key/`session_id_context` so the cache survives across
 accepts. Both callbacks receive `null` instead of the live stream resource.
-`max_early_data`, `early_data_cb`, and `psk_server_cb` remain unimplemented
-until the libssl 0-RTT receive and server-PSK hooks are wired.
+
+PHP 8.6's `ssl.max_early_data` enables TLS 1.3 0-RTT on the libssl server
+context and must be `0..4294967295` (`ValueError` otherwise); it sets both the
+advertised and the accepted limit. `ssl.early_data_cb` is invoked with
+`($stream, $data)` for each early-data chunk received before the handshake
+completes, and a callback without an explicit limit enables 0-RTT with the
+16384-byte default. The callbacks receive `null` instead of the live stream
+resource. The server `SSL_CTX` is reused per certificate/key/`session_id_context`,
+so the internal session cache and ticket keys survive across accepts.
 
 `ssl.early_data` sends a client 0-RTT payload with `SSL_write_early_data` when
 the resumed session or external PSK advertises early-data support. The
 `stream_get_meta_data()` result of an `fopen('https://...')` stream exposes
 `crypto.early_data` as `accepted`, `rejected`, or `not_sent`. The HTTPS wrapper
 buffers the response body into a temporary stream, so the PHP-visible resource
-is a buffered body stream rather than the live TLS socket. `max_early_data` and
-`early_data_cb` are server-side options and remain deferred, as do the session
-cache callbacks.
+is a buffered body stream rather than the live TLS socket. The server-side
+`max_early_data`/`early_data_cb` pair is delivered beside the session cache
+callbacks.
 
 ## Stream contexts
 

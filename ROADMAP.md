@@ -1182,7 +1182,7 @@ real-world validation rather than by speculative pass work.
 - [x] Server-side TLS handshake — `stream_socket_enable_crypto(..., STREAM_CRYPTO_METHOD_TLS_SERVER)` promotes an accepted socket with `ssl.local_cert`/`ssl.local_pk` on the rustls backend, with a loopback client/server test in `tests/codegen/io/streams.rs`
 - [x] `ssl.session_id_context` — a server TLS program that names the option links the managed `openssl-crypto` backend and applies the value to the libssl server `SSL_CTX`; loopback-tested beside the rustls handshake
 - [x] OpenSSL server-side TLS session callbacks — `ssl.session_get_cb` / `session_remove_cb` install `SSL_CTX_sess_set_get_cb`/`_remove_cb` on the libssl server context, return/consume an `Openssl\Session` through the shared callable adapter, require `session_new_cb` (`ValueError`), disable the internal cache and tickets, and reuse the server `SSL_CTX` across accepts; a two-connection `openssl s_client` loopback fixture proves the resumption
-- [ ] OpenSSL server-side TLS early-data options — `ssl.max_early_data`, `early_data_cb`, and `psk_server_cb` still need the libssl 0-RTT receive and server-PSK hooks
+- [x] OpenSSL server-side TLS early data and PSK — `ssl.max_early_data` (0..`UINT32_MAX`, `ValueError` outside it), `early_data_cb` (defaults the limit to 16384), and `psk_server_cb` (`?Openssl\Psk`, TLS 1.3 find-session plus TLS 1.2 fallback, `PHP_PSK` default context) are applied to the cached libssl server context; the handshake drains `SSL_read_early_data` through the PHP callback before `SSL_accept`; loopback-tested with `openssl s_client -psk` and `-sess_out`/`-early_data`
 
 ### curl follow-ups
 
