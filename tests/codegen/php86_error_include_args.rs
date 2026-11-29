@@ -165,3 +165,54 @@ fopen('/missing-file', 'r');
         out.stderr
     );
 }
+
+/// `unlink()` always names the path and adds the evaluated arguments on 8.6.
+#[test]
+fn test_error_include_args_formats_unlink_warning_php86() {
+    let out = compile_and_run_capture_with_php_version(
+        r#"<?php
+ini_set('error_include_args', '1');
+unlink('/missing-file');
+ini_set('error_include_args', '0');
+unlink('/missing-file');
+"#,
+        PhpVersion::Php86,
+    );
+    assert!(out.success, "program failed: {}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("Warning: unlink('/missing-file'): No such file or directory"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stderr
+            .contains("Warning: unlink(/missing-file): No such file or directory"),
+        "{}",
+        out.stderr
+    );
+}
+
+/// The 8.5 profile keeps the unquoted filename and ignores the directive.
+#[test]
+fn test_error_include_args_unlink_is_absent_php85() {
+    let out = compile_and_run_capture_with_php_version(
+        r#"<?php
+ini_set('error_include_args', '1');
+unlink('/missing-file');
+"#,
+        PhpVersion::Php85,
+    );
+    assert!(out.success, "program failed: {}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("Warning: unlink(/missing-file): No such file or directory"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        !out.stderr.contains("Warning: unlink('/missing-file')"),
+        "{}",
+        out.stderr
+    );
+}

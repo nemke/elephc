@@ -583,7 +583,8 @@ fn emit_builtin_call_value_with_target(
             // global. The formatter is injected only on 8.6 and only for that surface.
             let error_args = crate::codegen_support::compile_php_version()
                 >= crate::php_version::PhpVersion::Php86
-                && name.eq_ignore_ascii_case("file_get_contents")
+                && (name.eq_ignore_ascii_case("file_get_contents")
+                    || name.eq_ignore_ascii_case("unlink"))
                 && ctx.functions.contains_key("__elephc_error_args_begin")
                 && ctx.functions.contains_key("__elephc_error_args_end");
             if error_args {

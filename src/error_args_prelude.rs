@@ -336,6 +336,7 @@ pub fn inject_if_used(
     let usage = crate::prelude_prune::usage::collect(&program);
     if !usage.references("file_get_contents")
         && !usage.references("fopen")
+        && !usage.references("unlink")
         && !crate::stream_errors_prelude::requested(&usage)
     {
         return program;
