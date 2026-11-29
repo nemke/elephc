@@ -160,7 +160,7 @@ pub(crate) fn lower_stream_socket_get_crypto_status(
             abi::emit_symbol_address(ctx.emitter, "x9", "_tls_sessions");
             ctx.emitter.instruction("ldr x10, [x9, x0, lsl #3]");               // this descriptor's TLS session handle (0 = no SSL layer)
             ctx.emitter.instruction(&format!("cbz x10, {no_session_label}"));   // no attached session: report the unsupported-stream warning
-            ctx.emitter.instruction("mov x0, #0");                             // a blocking handshake leaves STREAM_CRYPTO_STATUS_NONE
+            ctx.emitter.instruction("mov x0, #0");                              // a blocking handshake leaves STREAM_CRYPTO_STATUS_NONE
             ctx.emitter.instruction(&format!("b {done_label}"));                // skip the unsupported-stream warning
             ctx.emitter.label(&no_session_label);
             ctx.emitter.adrp("x1", "_diag_stream_crypto_unsupported_msg");
@@ -168,7 +168,7 @@ pub(crate) fn lower_stream_socket_get_crypto_status(
             let length = format!("mov x2, #{}", STREAM_CRYPTO_UNSUPPORTED_WARNING.len());
             ctx.emitter.instruction(&length);                                   // pass the warning byte length
             abi::emit_call_label(ctx.emitter, "__rt_diag_warning");
-            ctx.emitter.instruction("mov x0, #0");                             // php-src returns STREAM_CRYPTO_STATUS_NONE after the warning
+            ctx.emitter.instruction("mov x0, #0");                              // php-src returns STREAM_CRYPTO_STATUS_NONE after the warning
             ctx.emitter.label(&done_label);
         }
         Arch::X86_64 => {
@@ -179,14 +179,14 @@ pub(crate) fn lower_stream_socket_get_crypto_status(
             ctx.emitter.instruction("mov r10, QWORD PTR [r9 + rax * 8]");       // this descriptor's TLS session handle (0 = no SSL layer)
             ctx.emitter.instruction("test r10, r10");                           // is a session attached?
             ctx.emitter.instruction(&format!("jz {no_session_label}"));         // no attached session: report the unsupported-stream warning
-            ctx.emitter.instruction("xor eax, eax");                           // a blocking handshake leaves STREAM_CRYPTO_STATUS_NONE
+            ctx.emitter.instruction("xor eax, eax");                            // a blocking handshake leaves STREAM_CRYPTO_STATUS_NONE
             ctx.emitter.instruction(&format!("jmp {done_label}"));              // skip the unsupported-stream warning
             ctx.emitter.label(&no_session_label);
-            ctx.emitter.instruction("lea rdi, [rip + _diag_stream_crypto_unsupported_msg]");
+            ctx.emitter.instruction("lea rdi, [rip + _diag_stream_crypto_unsupported_msg]"); // pass the unsupported-crypto diagnostic
             let length = format!("mov esi, {}", STREAM_CRYPTO_UNSUPPORTED_WARNING.len());
             ctx.emitter.instruction(&length);                                   // pass the warning byte length
             abi::emit_call_label(ctx.emitter, "__rt_diag_warning");
-            ctx.emitter.instruction("xor eax, eax");                           // php-src returns STREAM_CRYPTO_STATUS_NONE after the warning
+            ctx.emitter.instruction("xor eax, eax");                            // php-src returns STREAM_CRYPTO_STATUS_NONE after the warning
             ctx.emitter.label(&done_label);
         }
     }

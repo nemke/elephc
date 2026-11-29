@@ -323,7 +323,7 @@ fn store_stream_filter_seek_mode(
         Arch::AArch64 => {
             abi::emit_branch_if_fd_table_index_out_of_range(ctx.emitter, fd_reg, &skip);
             abi::emit_symbol_address(ctx.emitter, "x9", modes);
-            ctx.emitter.instruction(&format!("mov w10, #{}", mode));             // materialize the seek mode code
+            ctx.emitter.instruction(&format!("mov w10, #{}", mode));            // materialize the seek mode code
             ctx.emitter.instruction(&format!("strb w10, [x9, {}]", fd_reg));    // record the mode for this descriptor
             abi::emit_symbol_address(ctx.emitter, "x9", ptrs);
             abi::emit_symbol_address(ctx.emitter, "x10", &label_symbol);

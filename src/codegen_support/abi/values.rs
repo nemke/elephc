@@ -223,11 +223,11 @@ pub fn emit_branch_if_fd_table_index_out_of_range(
     let limit = crate::codegen_support::runtime::FD_TABLE_SLOTS;
     match emitter.target.arch {
         crate::codegen_support::platform::Arch::AArch64 => {
-            emitter.instruction(&format!("cmp {index_reg}, #{limit}"));          // is the descriptor inside the side-table capacity?
+            emitter.instruction(&format!("cmp {index_reg}, #{limit}"));         // is the descriptor inside the side-table capacity?
             emitter.instruction(&format!("b.hs {label}"));                      // above it: keep the raw I/O and skip side-table state
         }
         crate::codegen_support::platform::Arch::X86_64 => {
-            emitter.instruction(&format!("cmp {index_reg}, {limit}"));           // is the descriptor inside the side-table capacity?
+            emitter.instruction(&format!("cmp {index_reg}, {limit}"));          // is the descriptor inside the side-table capacity?
             emitter.instruction(&format!("jae {label}"));                       // above it: keep the raw I/O and skip side-table state
         }
     }

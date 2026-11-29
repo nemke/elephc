@@ -65,7 +65,7 @@ fn emit_close_loaded_stream_fd(ctx: &mut FunctionContext<'_>) {
     } else {
         format!("cmp rax, {}", crate::codegen_support::runtime::FD_TABLE_SLOTS)
     };
-    ctx.emitter.instruction(&fd_limit_cmp); // metadata tables cover only the bounded descriptor range
+    ctx.emitter.instruction(&fd_limit_cmp);                                     // metadata tables cover only the bounded descriptor range
     ctx.emitter.instruction(&format!("{} {native_close_label}", if ctx.emitter.target.arch == Arch::AArch64 { "b.ge" } else { "jge" })); // higher descriptors close without indexing side tables
     emit_zlib_flush_on_close_for_current_fd(ctx);
     emit_bz2_flush_on_close_for_current_fd(ctx);

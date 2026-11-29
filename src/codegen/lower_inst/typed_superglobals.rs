@@ -43,37 +43,37 @@ pub(super) fn lower_typed_superglobal_store(
                     let keep = ctx.next_label("typed_sg_keep");
                     let convert = ctx.next_label("typed_sg_convert");
                     ctx.emitter.instruction("cmp x0, #5");                      // tag 5 = associative hash
-                    ctx.emitter.instruction(&format!("b.eq {keep}"));
+                    ctx.emitter.instruction(&format!("b.eq {keep}"));           // continue when the value is already a hash
                     ctx.emitter.instruction("cmp x0, #4");                      // tag 4 = indexed array
-                    ctx.emitter.instruction(&format!("b.eq {convert}"));
-                    ctx.emitter.instruction(&format!("b {type_error}"));
+                    ctx.emitter.instruction(&format!("b.eq {convert}"));        // convert the indexed array into a hash
+                    ctx.emitter.instruction(&format!("b {type_error}"));        // reject values that cannot back a superglobal
                     ctx.emitter.label(&keep);
                     ctx.emitter.instruction("mov x0, x1");                      // retain the hash for the global slot
                     abi::emit_call_label(ctx.emitter, "__rt_incref");
-                    ctx.emitter.instruction("mov x2, x0");
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                     ctx.emitter.label(&convert);
                     ctx.emitter.instruction("mov x0, x1");                      // build an independent hash from the indexed array
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");
-                    ctx.emitter.instruction("mov x2, x0");
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                 }
                 PhpType::AssocArray { .. } => {
                     if !owns_value {
                         abi::emit_call_label(ctx.emitter, "__rt_incref");       // borrowed source: the slot needs its own hash reference
                     }
-                    ctx.emitter.instruction("mov x2, x0");
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                 }
                 PhpType::Array(_) => {
                     abi::emit_store_to_sp(ctx.emitter, "x0", 8);                // preserve the indexed source for owner cleanup
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");    // x0 = fresh owned hash
-                    ctx.emitter.instruction("mov x2, x0");
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
                     if owns_value {
                         abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 8);
                         abi::emit_call_label(ctx.emitter, "__rt_decref_array");
                     }
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                 }
                 _ => {
                     if source_ty == &PhpType::Str {
@@ -81,7 +81,7 @@ pub(super) fn lower_typed_superglobal_store(
                     } else {
                         abi::emit_store_to_sp(ctx.emitter, "x0", 8);            // preserve a non-array owner for the TypeError cleanup
                     }
-                    ctx.emitter.instruction(&format!("b {type_error}"));
+                    ctx.emitter.instruction(&format!("b {type_error}"));        // reject values that cannot back a superglobal
                 }
             }
             ctx.emitter.label(&publish);
@@ -93,10 +93,10 @@ pub(super) fn lower_typed_superglobal_store(
             abi::emit_store_reg_to_symbol(ctx.emitter, "x2", symbol, 0);
             let done = ctx.next_label("typed_sg_done");
             ctx.emitter.instruction(&format!("cbz x10, {done}"));               // nothing to release when the superglobal was unset
-            ctx.emitter.instruction("mov x0, x10");
+            ctx.emitter.instruction("mov x0, x10");                             // move the previous hash into the release argument
             abi::emit_call_label(ctx.emitter, "__rt_decref_hash");
             ctx.emitter.label(&done);
-            ctx.emitter.instruction(&format!("b {after}"));
+            ctx.emitter.instruction(&format!("b {after}"));                     // resume after the typed superglobal store
             ctx.emitter.label(&type_error);
             if owns_value {
                 abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 8);
@@ -121,43 +121,43 @@ pub(super) fn lower_typed_superglobal_store(
                     let keep = ctx.next_label("typed_sg_keep");
                     let convert = ctx.next_label("typed_sg_convert");
                     ctx.emitter.instruction("cmp rax, 5");                      // tag 5 = associative hash
-                    ctx.emitter.instruction(&format!("je {keep}"));
+                    ctx.emitter.instruction(&format!("je {keep}"));             // continue when the value is already a hash
                     ctx.emitter.instruction("cmp rax, 4");                      // tag 4 = indexed array
-                    ctx.emitter.instruction(&format!("je {convert}"));
-                    ctx.emitter.instruction(&format!("jmp {type_error}"));
+                    ctx.emitter.instruction(&format!("je {convert}"));          // convert the indexed array into a hash
+                    ctx.emitter.instruction(&format!("jmp {type_error}"));      // reject values that cannot back a superglobal
                     ctx.emitter.label(&keep);
                     ctx.emitter.instruction("mov rax, rdi");                    // retain the hash for the global slot
                     abi::emit_call_label(ctx.emitter, "__rt_incref");
-                    ctx.emitter.instruction("mov rcx, rax");
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                     ctx.emitter.label(&convert);
                     ctx.emitter.instruction("mov rax, rdi");                    // keep the indexed payload address for the converter call
                     ctx.emitter.instruction("mov rdi, rax");                    // SysV passes the indexed array in the first argument register
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");
-                    ctx.emitter.instruction("mov rcx, rax");
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                 }
                 PhpType::AssocArray { .. } => {
                     if !owns_value {
                         abi::emit_call_label(ctx.emitter, "__rt_incref");       // borrowed source: the slot needs its own hash reference
                     }
-                    ctx.emitter.instruction("mov rcx, rax");
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                 }
                 PhpType::Array(_) => {
                     abi::emit_store_to_sp(ctx.emitter, "rax", 8);               // preserve the indexed source for owner cleanup
                     ctx.emitter.instruction("mov rdi, rax");                    // SysV passes the indexed array in the first argument register
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");    // rax = fresh owned hash
-                    ctx.emitter.instruction("mov rcx, rax");
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
                     if owns_value {
                         abi::emit_load_temporary_stack_slot(ctx.emitter, "rax", 8);
                         abi::emit_call_label(ctx.emitter, "__rt_decref_array");
                     }
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                 }
                 _ => {
                     abi::emit_store_to_sp(ctx.emitter, "rax", 8);               // preserve a non-array owner for the TypeError cleanup
-                    ctx.emitter.instruction(&format!("jmp {type_error}"));
+                    ctx.emitter.instruction(&format!("jmp {type_error}"));      // reject values that cannot back a superglobal
                 }
             }
             ctx.emitter.label(&publish);
@@ -168,12 +168,12 @@ pub(super) fn lower_typed_superglobal_store(
             abi::emit_load_symbol_to_reg(ctx.emitter, "r11", symbol, 0);
             abi::emit_store_reg_to_symbol(ctx.emitter, "rcx", symbol, 0);
             let done = ctx.next_label("typed_sg_done");
-            ctx.emitter.instruction("test r11, r11");
-            ctx.emitter.instruction(&format!("jz {done}"));
-            ctx.emitter.instruction("mov rax, r11");
+            ctx.emitter.instruction("test r11, r11");                           // is there a previous hash to release?
+            ctx.emitter.instruction(&format!("jz {done}"));                     // skip the release when the slot was empty
+            ctx.emitter.instruction("mov rax, r11");                            // move the previous hash into the release argument
             abi::emit_call_label(ctx.emitter, "__rt_decref_hash");
             ctx.emitter.label(&done);
-            ctx.emitter.instruction(&format!("jmp {after}"));
+            ctx.emitter.instruction(&format!("jmp {after}"));                   // resume after the typed superglobal store
             ctx.emitter.label(&type_error);
             if owns_value {
                 abi::emit_load_temporary_stack_slot(ctx.emitter, "rax", 8);
@@ -219,41 +219,41 @@ pub(super) fn lower_hash_superglobal_store(
                     let keep = ctx.next_label("dyn_hash_keep");
                     let convert = ctx.next_label("dyn_hash_convert");
                     ctx.emitter.instruction("cmp x0, #5");                      // tag 5 = associative hash
-                    ctx.emitter.instruction(&format!("b.eq {keep}"));
+                    ctx.emitter.instruction(&format!("b.eq {keep}"));           // continue when the value is already a hash
                     ctx.emitter.instruction("cmp x0, #4");                      // tag 4 = indexed array
-                    ctx.emitter.instruction(&format!("b.eq {convert}"));
-                    ctx.emitter.instruction(&format!("b {type_error}"));
+                    ctx.emitter.instruction(&format!("b.eq {convert}"));        // convert the indexed array into a hash
+                    ctx.emitter.instruction(&format!("b {type_error}"));        // reject values that cannot back a superglobal
                     ctx.emitter.label(&keep);
                     ctx.emitter.instruction("mov x0, x1");                      // retain the hash for the global slot
                     abi::emit_call_label(ctx.emitter, "__rt_incref");
-                    ctx.emitter.instruction("mov x2, x0");
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                     ctx.emitter.label(&convert);
                     ctx.emitter.instruction("mov x0, x1");                      // build an independent hash from the indexed array
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");
-                    ctx.emitter.instruction("mov x2, x0");
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                 }
                 PhpType::AssocArray { .. } => {
                     if !owns_value {
                         abi::emit_call_label(ctx.emitter, "__rt_incref");       // borrowed source: the slot needs its own hash reference
                     }
-                    ctx.emitter.instruction("mov x2, x0");
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                 }
                 PhpType::Array(_) => {
                     abi::emit_store_to_sp(ctx.emitter, "x0", 8);                // preserve the indexed source for owner cleanup
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");    // x0 = fresh owned hash
-                    ctx.emitter.instruction("mov x2, x0");
+                    ctx.emitter.instruction("mov x2, x0");                      // publish the hash pointer in the result register
                     if owns_value {
                         abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 8);
                         abi::emit_call_label(ctx.emitter, "__rt_decref_array");
                     }
-                    ctx.emitter.instruction(&format!("b {publish}"));
+                    ctx.emitter.instruction(&format!("b {publish}"));           // continue at the publish label
                 }
                 _ => {
                     abi::emit_store_to_sp(ctx.emitter, "x0", 8);                // preserve a non-array owner for the TypeError cleanup
-                    ctx.emitter.instruction(&format!("b {type_error}"));
+                    ctx.emitter.instruction(&format!("b {type_error}"));        // reject values that cannot back a superglobal
                 }
             }
             ctx.emitter.label(&publish);
@@ -262,13 +262,13 @@ pub(super) fn lower_hash_superglobal_store(
                 abi::emit_call_label(ctx.emitter, "__rt_decref_mixed");         // the slot owns an independent hash reference
             }
             abi::emit_load_temporary_stack_slot(ctx.emitter, "x9", 0);
-            ctx.emitter.instruction(&format!("cbz x9, {done}"));
+            ctx.emitter.instruction(&format!("cbz x9, {done}"));                // skip the release when the slot was empty
             ctx.emitter.instruction("ldr x10, [x9]");                           // capture the previous hash owner
             ctx.emitter.instruction("str x2, [x9]");                            // publish the assigned hash before retiring the old one
             ctx.emitter.instruction(&format!("cbz x10, {done}"));               // nothing to release when the superglobal was unset
-            ctx.emitter.instruction("mov x0, x10");
+            ctx.emitter.instruction("mov x0, x10");                             // move the previous hash into the release argument
             abi::emit_call_label(ctx.emitter, "__rt_decref_hash");
-            ctx.emitter.instruction(&format!("b {done}"));
+            ctx.emitter.instruction(&format!("b {done}"));                      // continue after the release
             ctx.emitter.label(&type_error);
             if owns_value {
                 abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 8);
@@ -291,43 +291,43 @@ pub(super) fn lower_hash_superglobal_store(
                     let keep = ctx.next_label("dyn_hash_keep");
                     let convert = ctx.next_label("dyn_hash_convert");
                     ctx.emitter.instruction("cmp rax, 5");                      // tag 5 = associative hash
-                    ctx.emitter.instruction(&format!("je {keep}"));
+                    ctx.emitter.instruction(&format!("je {keep}"));             // continue when the value is already a hash
                     ctx.emitter.instruction("cmp rax, 4");                      // tag 4 = indexed array
-                    ctx.emitter.instruction(&format!("je {convert}"));
-                    ctx.emitter.instruction(&format!("jmp {type_error}"));
+                    ctx.emitter.instruction(&format!("je {convert}"));          // convert the indexed array into a hash
+                    ctx.emitter.instruction(&format!("jmp {type_error}"));      // reject values that cannot back a superglobal
                     ctx.emitter.label(&keep);
                     ctx.emitter.instruction("mov rax, rdi");                    // retain the hash for the global slot
                     abi::emit_call_label(ctx.emitter, "__rt_incref");
-                    ctx.emitter.instruction("mov rcx, rax");
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                     ctx.emitter.label(&convert);
                     ctx.emitter.instruction("mov rax, rdi");                    // keep the indexed payload address for the converter call
                     ctx.emitter.instruction("mov rdi, rax");                    // SysV passes the indexed array in the first argument register
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");
-                    ctx.emitter.instruction("mov rcx, rax");
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                 }
                 PhpType::AssocArray { .. } => {
                     if !owns_value {
                         abi::emit_call_label(ctx.emitter, "__rt_incref");       // borrowed source: the slot needs its own hash reference
                     }
-                    ctx.emitter.instruction("mov rcx, rax");
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                 }
                 PhpType::Array(_) => {
                     abi::emit_store_to_sp(ctx.emitter, "rax", 8);               // preserve the indexed source for owner cleanup
                     ctx.emitter.instruction("mov rdi, rax");                    // SysV passes the indexed array in the first argument register
                     abi::emit_call_label(ctx.emitter, "__rt_array_to_hash");    // rax = fresh owned hash
-                    ctx.emitter.instruction("mov rcx, rax");
+                    ctx.emitter.instruction("mov rcx, rax");                    // publish the hash pointer in the result register
                     if owns_value {
                         abi::emit_load_temporary_stack_slot(ctx.emitter, "rax", 8);
                         abi::emit_call_label(ctx.emitter, "__rt_decref_array");
                     }
-                    ctx.emitter.instruction(&format!("jmp {publish}"));
+                    ctx.emitter.instruction(&format!("jmp {publish}"));         // continue at the publish label
                 }
                 _ => {
                     abi::emit_store_to_sp(ctx.emitter, "rax", 8);               // preserve a non-array owner for the TypeError cleanup
-                    ctx.emitter.instruction(&format!("jmp {type_error}"));
+                    ctx.emitter.instruction(&format!("jmp {type_error}"));      // reject values that cannot back a superglobal
                 }
             }
             ctx.emitter.label(&publish);
@@ -336,15 +336,15 @@ pub(super) fn lower_hash_superglobal_store(
                 abi::emit_call_label(ctx.emitter, "__rt_decref_mixed");         // the slot owns an independent hash reference
             }
             abi::emit_load_temporary_stack_slot(ctx.emitter, "r10", 0);
-            ctx.emitter.instruction(&format!("test r10, r10"));
-            ctx.emitter.instruction(&format!("jz {done}"));
+            ctx.emitter.instruction(&format!("test r10, r10"));                 // is there a previous hash to release?
+            ctx.emitter.instruction(&format!("jz {done}"));                     // skip the release when the slot was empty
             ctx.emitter.instruction("mov r11, QWORD PTR [r10]");                // capture the previous hash owner
             ctx.emitter.instruction("mov QWORD PTR [r10], rcx");                // publish the assigned hash before retiring the old one
-            ctx.emitter.instruction(&format!("test r11, r11"));
-            ctx.emitter.instruction(&format!("jz {done}"));
-            ctx.emitter.instruction("mov rax, r11");
+            ctx.emitter.instruction(&format!("test r11, r11"));                 // is there a previous hash to release?
+            ctx.emitter.instruction(&format!("jz {done}"));                     // skip the release when the slot was empty
+            ctx.emitter.instruction("mov rax, r11");                            // move the previous hash into the release argument
             abi::emit_call_label(ctx.emitter, "__rt_decref_hash");
-            ctx.emitter.instruction(&format!("jmp {done}"));
+            ctx.emitter.instruction(&format!("jmp {done}"));                    // continue after the release
             ctx.emitter.label(&type_error);
             if owns_value {
                 abi::emit_load_temporary_stack_slot(ctx.emitter, "rax", 8);

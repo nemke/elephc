@@ -1022,10 +1022,10 @@ pub(super) fn emit_hash_or_magic_empty_read(
             );
             match ctx.emitter.target.arch {
                 Arch::AArch64 => {
-                    ctx.emitter.instruction("mov x0, x1");                  // return the value materialized by __isset
+                    ctx.emitter.instruction("mov x0, x1");                      // return the value materialized by __isset
                 }
                 Arch::X86_64 => {
-                    ctx.emitter.instruction("mov rax, rdi");                // return the value materialized by __isset
+                    ctx.emitter.instruction("mov rax, rdi");                    // return the value materialized by __isset
                 }
             }
             abi::emit_incref_if_refcounted(ctx.emitter, &PhpType::Mixed);

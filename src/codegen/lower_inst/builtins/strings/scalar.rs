@@ -97,12 +97,12 @@ pub(super) fn push_decimal_count(ctx: &mut FunctionContext<'_>, inst: &Instructi
                 Arch::AArch64 => {
                     abi::emit_load_int_immediate(ctx.emitter, "x9", i64::from(i32::MIN));
                     ctx.emitter.instruction(&format!("cmp {}, x9", decimals_reg)); // is this the lowest accepted `int`?
-                    ctx.emitter.instruction(&format!("b.eq {}", int_min_ok));       // INT_MIN is inside the accepted range
+                    ctx.emitter.instruction(&format!("b.eq {}", int_min_ok));   // INT_MIN is inside the accepted range
                 }
                 Arch::X86_64 => {
                     abi::emit_load_int_immediate(ctx.emitter, "r10", i64::from(i32::MIN));
                     ctx.emitter.instruction(&format!("cmp {}, r10", decimals_reg)); // is this the lowest accepted `int`?
-                    ctx.emitter.instruction(&format!("je {}", int_min_ok));         // INT_MIN is inside the accepted range
+                    ctx.emitter.instruction(&format!("je {}", int_min_ok));     // INT_MIN is inside the accepted range
                 }
             }
             super::super::exceptions::emit_value_error_unless(

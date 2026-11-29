@@ -565,7 +565,7 @@ pub(super) fn emit_literal_compress_wrapper_fopen(
     }
     match ctx.emitter.target.arch {
         Arch::AArch64 => ctx.emitter.instruction(&format!("b {}", done_label)), // skip false boxing after attaching the decompressor
-        Arch::X86_64 => ctx.emitter.instruction(&format!("jmp {}", done_label)),// skip false boxing after attaching the decompressor
+        Arch::X86_64 => ctx.emitter.instruction(&format!("jmp {}", done_label)), // skip false boxing after attaching the decompressor
     }
     ctx.emitter.label(&false_label);
     box_stream_fd_or_false_result(ctx, "fopen");
@@ -719,7 +719,7 @@ pub(crate) fn lower_stream_filter_remove(
             abi::emit_symbol_address(ctx.emitter, "x9", "_stream_write_filters");
             ctx.emitter.instruction("strb wzr, [x9, x0]");                      // clear the write-direction filter slot for this descriptor
             ctx.emitter.instruction("mov x0, #1");                              // return true after removing the filter state
-            ctx.emitter.instruction(&format!("b {}", done_label)); // skip the out-of-range arm
+            ctx.emitter.instruction(&format!("b {}", done_label));              // skip the out-of-range arm
             ctx.emitter.label(&out_of_range);
             ctx.emitter.instruction("mov x0, #1");                              // descriptors above the side-table capacity have no tracked filter state
             ctx.emitter.label(&done_label);
@@ -730,7 +730,7 @@ pub(crate) fn lower_stream_filter_remove(
             abi::emit_symbol_address(ctx.emitter, "r9", "_stream_write_filters"); // write-filter table base
             ctx.emitter.instruction("mov BYTE PTR [r9 + rax], 0");              // clear the write-direction filter slot for this descriptor
             ctx.emitter.instruction("mov eax, 1");                              // return true after removing the filter state
-            ctx.emitter.instruction(&format!("jmp {}", done_label)); // skip the out-of-range arm
+            ctx.emitter.instruction(&format!("jmp {}", done_label));            // skip the out-of-range arm
             ctx.emitter.label(&out_of_range);
             ctx.emitter.instruction("mov eax, 1");                              // descriptors above the side-table capacity have no tracked filter state
             ctx.emitter.label(&done_label);

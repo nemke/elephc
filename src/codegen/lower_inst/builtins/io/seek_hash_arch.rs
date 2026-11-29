@@ -51,7 +51,7 @@ pub(super) fn lower_fseek_aarch64(
     ctx.emitter.instruction("ldrb w10, [x9, x0]");                              // load this descriptor's read-seek mode
     ctx.emitter.instruction(&format!("cbz w10, {read_allow}"));                 // no read restriction
     ctx.emitter.instruction("cmp w10, #2");                                     // never-seekable read filter?
-    ctx.emitter.instruction(&format!("b.eq {read_never}"));
+    ctx.emitter.instruction(&format!("b.eq {read_never}"));                     // reject never-seekable read filters
     ctx.emitter.instruction(&format!("cbnz x1, {read_start}"));                 // start-only: offset 0 is required
     ctx.emitter.instruction(&format!("cbnz x2, {read_start}"));                 // start-only: SEEK_SET is required
     ctx.emitter.instruction(&format!("b {read_allow}"));                        // start position: allowed
@@ -154,13 +154,13 @@ pub(super) fn lower_fseek_x86_64(
     abi::emit_symbol_address(ctx.emitter, "r9", "_stream_read_seek_modes");
     ctx.emitter.instruction("movzx r10d, BYTE PTR [r9 + rdi]");                 // load this descriptor's read-seek mode
     ctx.emitter.instruction(&format!("test r10d, r10d"));                       // no read restriction?
-    ctx.emitter.instruction(&format!("jz {read_allow}"));
+    ctx.emitter.instruction(&format!("jz {read_allow}"));                       // no read restriction: allow the seek
     ctx.emitter.instruction("cmp r10d, 2");                                     // never-seekable read filter?
-    ctx.emitter.instruction(&format!("je {read_never}"));
+    ctx.emitter.instruction(&format!("je {read_never}"));                       // reject never-seekable read filters
     ctx.emitter.instruction(&format!("test rsi, rsi"));                         // start-only: offset 0 is required
-    ctx.emitter.instruction(&format!("jnz {read_start}"));
+    ctx.emitter.instruction(&format!("jnz {read_start}"));                      // start-only: a non-zero offset is rejected
     ctx.emitter.instruction(&format!("test rdx, rdx"));                         // start-only: SEEK_SET is required
-    ctx.emitter.instruction(&format!("jnz {read_start}"));
+    ctx.emitter.instruction(&format!("jnz {read_start}"));                      // start-only: a non-SEEK_SET origin is rejected
     ctx.emitter.instruction(&format!("jmp {read_allow}"));                      // start position: allowed
     ctx.emitter.label(&read_start);
     emit_fseek_seek_warning_x86_64(ctx, "fseek()", " is seekable only to start position", done_label, -1, true);
@@ -172,7 +172,7 @@ pub(super) fn lower_fseek_x86_64(
     let reset_bz2_skip = ctx.next_label("fseek_seek_reset_bz2_skip");
     abi::emit_symbol_address(ctx.emitter, "r9", "_stream_write_seek_label_ptrs");
     ctx.emitter.instruction("mov r10, QWORD PTR [r9 + rdi*8]");                 // is a write filter registered for this descriptor?
-    ctx.emitter.instruction(&format!("test r10, r10"));
+    ctx.emitter.instruction(&format!("test r10, r10"));                         // is a write filter registered for this descriptor?
     ctx.emitter.instruction(&format!("jz {reset_skip}"));                       // no filter: keep the plain seek
     abi::emit_reserve_temporary_stack(ctx.emitter, 32);
     abi::emit_store_to_sp(ctx.emitter, "rdi", 0);
@@ -180,14 +180,14 @@ pub(super) fn lower_fseek_x86_64(
     abi::emit_store_to_sp(ctx.emitter, "rdx", 16);
     abi::emit_symbol_address(ctx.emitter, "r9", "_zlib_reset_fn");
     ctx.emitter.instruction("mov r10, QWORD PTR [r9]");                         // published zlib.deflate reset hook
-    ctx.emitter.instruction(&format!("test r10, r10"));
+    ctx.emitter.instruction(&format!("test r10, r10"));                         // is the zlib reset hook published?
     ctx.emitter.instruction(&format!("jz {reset_zlib_skip}"));                  // no zlib filter anywhere: skip
     abi::emit_load_temporary_stack_slot(ctx.emitter, "rdi", 0);
     ctx.emitter.instruction("call r10");                                        // deflateReset for this descriptor
     ctx.emitter.label(&reset_zlib_skip);
     abi::emit_symbol_address(ctx.emitter, "r9", "_bz2_reset_fn");
     ctx.emitter.instruction("mov r10, QWORD PTR [r9]");                         // published bzip2.compress reset hook
-    ctx.emitter.instruction(&format!("test r10, r10"));
+    ctx.emitter.instruction(&format!("test r10, r10"));                         // is the bzip2 reset hook published?
     ctx.emitter.instruction(&format!("jz {reset_bz2_skip}"));                   // no bzip2 filter anywhere: skip
     abi::emit_load_temporary_stack_slot(ctx.emitter, "rdi", 0);
     ctx.emitter.instruction("call r10");                                        // reinitialize the bzip2 stream
@@ -246,14 +246,14 @@ pub(super) fn lower_rewind_aarch64(
     ctx.emitter.instruction(&format!("cbz x10, {reset_skip}"));                 // no filter: keep the plain rewind
     abi::emit_symbol_address(ctx.emitter, "x9", "_zlib_reset_fn");
     ctx.emitter.instruction("ldr x10, [x9]");                                   // published zlib.deflate reset hook
-    ctx.emitter.instruction(&format!("cbz x10, {reset_zlib_skip}"));
+    ctx.emitter.instruction(&format!("cbz x10, {reset_zlib_skip}"));            // no zlib reset hook: skip
     ctx.emitter.instruction("ldr x0, [sp]");                                    // pass the parked descriptor
     ctx.emitter.instruction("blr x10");                                         // deflateReset for this descriptor
     ctx.emitter.label(&reset_zlib_skip);
     abi::emit_symbol_address(ctx.emitter, "x9", "_bz2_reset_fn");
     ctx.emitter.instruction("ldr x10, [x9]");                                   // published bzip2.compress reset hook
-    ctx.emitter.instruction(&format!("cbz x10, {reset_bz2_skip}"));
-    ctx.emitter.instruction("ldr x0, [sp]");
+    ctx.emitter.instruction(&format!("cbz x10, {reset_bz2_skip}"));             // no bzip2 reset hook: skip
+    ctx.emitter.instruction("ldr x0, [sp]");                                    // pass the parked descriptor
     ctx.emitter.instruction("blr x10");                                         // reinitialize the bzip2 stream
     ctx.emitter.label(&reset_bz2_skip);
     ctx.emitter.instruction("ldr x0, [sp]");                                    // restore the descriptor for lseek
@@ -312,20 +312,20 @@ pub(super) fn lower_rewind_x86_64(
     let reset_bz2_skip = ctx.next_label("rewind_seek_reset_bz2_skip");
     abi::emit_symbol_address(ctx.emitter, "r9", "_stream_write_seek_label_ptrs");
     ctx.emitter.instruction("mov r10, QWORD PTR [r9 + rdi*8]");                 // is a write filter registered for this descriptor?
-    ctx.emitter.instruction(&format!("test r10, r10"));
+    ctx.emitter.instruction(&format!("test r10, r10"));                         // is a write filter registered for this descriptor?
     ctx.emitter.instruction(&format!("jz {reset_skip}"));                       // no filter: keep the plain rewind
     abi::emit_symbol_address(ctx.emitter, "r9", "_zlib_reset_fn");
     ctx.emitter.instruction("mov r10, QWORD PTR [r9]");                         // published zlib.deflate reset hook
-    ctx.emitter.instruction(&format!("test r10, r10"));
-    ctx.emitter.instruction(&format!("jz {reset_zlib_skip}"));
+    ctx.emitter.instruction(&format!("test r10, r10"));                         // is the zlib reset hook published?
+    ctx.emitter.instruction(&format!("jz {reset_zlib_skip}"));                  // no zlib reset hook: skip
     ctx.emitter.instruction("mov rdi, QWORD PTR [rsp]");                        // pass the parked descriptor
     ctx.emitter.instruction("call r10");                                        // deflateReset for this descriptor
     ctx.emitter.label(&reset_zlib_skip);
     abi::emit_symbol_address(ctx.emitter, "r9", "_bz2_reset_fn");
     ctx.emitter.instruction("mov r10, QWORD PTR [r9]");                         // published bzip2.compress reset hook
-    ctx.emitter.instruction(&format!("test r10, r10"));
-    ctx.emitter.instruction(&format!("jz {reset_bz2_skip}"));
-    ctx.emitter.instruction("mov rdi, QWORD PTR [rsp]");
+    ctx.emitter.instruction(&format!("test r10, r10"));                         // is the bzip2 reset hook published?
+    ctx.emitter.instruction(&format!("jz {reset_bz2_skip}"));                   // no bzip2 reset hook: skip
+    ctx.emitter.instruction("mov rdi, QWORD PTR [rsp]");                        // pass the parked descriptor
     ctx.emitter.instruction("call r10");                                        // reinitialize the bzip2 stream
     ctx.emitter.label(&reset_bz2_skip);
     ctx.emitter.instruction("mov rdi, QWORD PTR [rsp]");                        // restore the descriptor for lseek
@@ -528,7 +528,7 @@ fn emit_fseek_seek_warning_arm64(
     abi::emit_load_int_immediate(ctx.emitter, "x2", 1);
     abi::emit_call_label(ctx.emitter, "__rt_diag_warning");
     ctx.emitter.instruction(&format!("mov x0, #{}", failure));                  // fail the seek with the caller's result
-    ctx.emitter.instruction(&format!("b {}", done_label));
+    ctx.emitter.instruction(&format!("b {}", done_label));                      // return the failed seek result
 }
 
 /// Emits PHP 8.6's `fseek()` write-seek-mode warning on x86_64 and fails the seek.
@@ -549,9 +549,9 @@ fn emit_fseek_seek_warning_x86_64(
     let label_lens = if read { "_stream_read_seek_label_lens" } else { "_stream_write_seek_label_lens" };
     let (suffix_symbol, suffix_len) = ctx.data.add_string(suffix.as_bytes());
     abi::emit_symbol_address(ctx.emitter, "r9", label_ptrs);
-    ctx.emitter.instruction("mov r11, QWORD PTR [r9 + rdi*8]");                  // label pointer for this descriptor
+    ctx.emitter.instruction("mov r11, QWORD PTR [r9 + rdi*8]");                 // label pointer for this descriptor
     abi::emit_symbol_address(ctx.emitter, "r9", label_lens);
-    ctx.emitter.instruction("mov r12, QWORD PTR [r9 + rdi*8]");                  // label length for this descriptor
+    ctx.emitter.instruction("mov r12, QWORD PTR [r9 + rdi*8]");                 // label length for this descriptor
     abi::emit_reserve_temporary_stack(ctx.emitter, 32);
     abi::emit_store_to_sp(ctx.emitter, "r11", 0);
     abi::emit_store_to_sp(ctx.emitter, "r12", 8);
@@ -577,5 +577,5 @@ fn emit_fseek_seek_warning_x86_64(
     abi::emit_load_int_immediate(ctx.emitter, "rsi", 1);
     abi::emit_call_label(ctx.emitter, "__rt_diag_warning");
     ctx.emitter.instruction(&format!("mov rax, {}", failure));                  // fail the seek with the caller's result
-    ctx.emitter.instruction(&format!("jmp {}", done_label));
+    ctx.emitter.instruction(&format!("jmp {}", done_label));                    // return the failed seek result
 }

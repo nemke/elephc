@@ -121,11 +121,11 @@ pub(crate) fn lower_base_to_number(
         let exact = ctx.next_label(&format!("{}_parse_exact", name));
         match ctx.emitter.target.arch {
             Arch::AArch64 => {
-                ctx.emitter.instruction(&format!("cbz x0, {}", exact));     // exact integer parses are silent
+                ctx.emitter.instruction(&format!("cbz x0, {}", exact));         // exact integer parses are silent
             }
             Arch::X86_64 => {
-                ctx.emitter.instruction("test rax, rax");                   // did the parse widen the value to a float?
-                ctx.emitter.instruction(&format!("jz {}", exact));          // exact integer parses are silent
+                ctx.emitter.instruction("test rax, rax");                       // did the parse widen the value to a float?
+                ctx.emitter.instruction(&format!("jz {}", exact));              // exact integer parses are silent
             }
         }
         abi::emit_call_label(ctx.emitter, "__rt_base_conversion_imprecise_notice");
