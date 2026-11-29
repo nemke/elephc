@@ -476,3 +476,33 @@ echo is_string($response) && strpos($response, "Master-Key:") !== false
         "the CLI session_data connection must resume: {log}"
     );
 }
+
+/// `session_data` accepts only an `Openssl\Session` (or null), matching php-src.
+#[test]
+fn test_openssl_session_data_rejects_non_session_php86() {
+    if skip_without_openssl_native("test_openssl_session_data_rejects_non_session_php86") {
+        return;
+    }
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try {
+    stream_context_create(["ssl" => ["session_data" => "pem"]]);
+    echo "no-create-error\n";
+} catch (TypeError $e) { echo "create:", $e->getMessage(), "\n"; }
+$ctx = stream_context_create(["ssl" => []]);
+try {
+    stream_context_set_option($ctx, "ssl", "session_data", "pem");
+    echo "no-set-error\n";
+} catch (TypeError $e) { echo "set:", $e->getMessage(), "\n"; }
+stream_context_create(["ssl" => ["session_data" => null]]);
+echo "null-ok\n";
+"#,
+        PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "create:session_data must be an Openssl\\Session instance\n\
+set:session_data must be an Openssl\\Session instance\n\
+null-ok\n"
+    );
+}

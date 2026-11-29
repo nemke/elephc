@@ -1250,7 +1250,21 @@ fn context_create_wrapper() -> Stmt {
                         ),
                     ))],
                     Vec::new(),
-                    None,
+                    Some(vec![s_if(
+                        e_not(e_call(
+                            "is_null",
+                            vec![e_index(
+                                e_index(e_var("options"), e_str("ssl")),
+                                e_str("session_data"),
+                            )],
+                        )),
+                        vec![s_throw(e_new(
+                            "TypeError",
+                            vec![e_str("session_data must be an Openssl\\Session instance")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    )]),
                 )],
                 Vec::new(),
                 None,
@@ -1490,18 +1504,27 @@ fn context_set_option_wrapper() -> Stmt {
                         e_binop(
                             e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
                             BinOp::And,
-                            e_binop(
-                                e_binop(e_var("option"), BinOp::StrictEq, e_str("session_data")),
-                                BinOp::And,
-                                e_call(
-                                    "is_a",
-                                    vec![e_var("value"), e_str("Openssl\\Session")],
-                                ),
-                            ),
+                            e_binop(e_var("option"), BinOp::StrictEq, e_str("session_data")),
                         ),
-                        vec![s_assign(
-                            "convertedValue",
-                            e_method_call(e_var("value"), "export", vec![e_int(2)]),
+                        vec![s_if(
+                            e_call(
+                                "is_a",
+                                vec![e_var("value"), e_str("Openssl\\Session")],
+                            ),
+                            vec![s_assign(
+                                "convertedValue",
+                                e_method_call(e_var("value"), "export", vec![e_int(2)]),
+                            )],
+                            Vec::new(),
+                            Some(vec![s_if(
+                                e_not(e_call("is_null", vec![e_var("value")])),
+                                vec![s_throw(e_new(
+                                    "TypeError",
+                                    vec![e_str("session_data must be an Openssl\\Session instance")],
+                                ))],
+                                Vec::new(),
+                                None,
+                            )]),
                         )],
                         Vec::new(),
                         None,

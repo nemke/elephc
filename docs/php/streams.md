@@ -247,9 +247,9 @@ and keeps the same per-fd stream routing. OpenSSL limits that context to 32
 bytes; a longer value fails the enable call.
 
 PHP 8.6's `ssl.session_data` resumes a TLS session. Pass an `Openssl\Session`
-object or a PEM session string; the stream-context wrapper exports the object to
-PEM for the TLS layer while `stream_context_get_options()` keeps returning the
-object. A program whose source names `session_data` links the libssl-backed
+object (a string or any other non-null value raises `TypeError`; `null` is
+ignored); the stream-context wrapper exports the object to PEM for the TLS layer
+while `stream_context_get_options()` keeps returning the object. A program whose source names `session_data` links the libssl-backed
 `elephc-tls-openssl` bridge and the managed `openssl-crypto` package, so the
 project must declare it (`elephc native add openssl-crypto`). The session path
 honours `ssl.verify_peer = "0"`; it does not yet consume `ssl.cafile`,
