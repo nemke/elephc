@@ -509,6 +509,11 @@ fn emit_runtime_name_stacked_write_arm(
         |ctx, arm| match &arm.action {
             // This runtime class declares the name, so php stores into its own slot.
             PropertyRuntimeAction::Slot(slot) => {
+                let base_reg = abi::symbol_scratch_reg(ctx.emitter);
+                abi::emit_load_temporary_stack_slot(ctx.emitter, base_reg, 16);
+                let store_label = ctx.next_label("runtime_name_readonly_store");
+                emit_readonly_runtime_write_guard(ctx, slot, base_reg, 32, &store_label);
+                ctx.emitter.label(&store_label);
                 let value_ty = ctx.value_php_type(value)?;
                 if let Some(message) = refined_untyped_mixed_write_refusal(slot, &value_ty) {
                     emit_refined_untyped_tag_guarded_store(ctx, value, slot, &message, 16, 32, done_label)?;
@@ -1159,6 +1164,139 @@ fn emit_runtime_magic_set_call(
     }
     ctx.emitter.label(&done_label);
     Ok(())
+}
+
+/// Returns the declaring class when `slot` names a readonly property.
+fn readonly_declaring_class(ctx: &FunctionContext<'_>, slot: &PropertySlot) -> Option<String> {
+    if !slot.is_declared {
+        return None;
+    }
+    let class = ctx
+        .module
+        .class_infos
+        .get(slot.class_name.trim_start_matches('\\'))?;
+    if !class.readonly_properties.contains(&slot.property) {
+        return None;
+    }
+    let declaring = class
+        .property_declaring_classes
+        .get(&slot.property)
+        .map(String::as_str)
+        .unwrap_or(&slot.class_name);
+    Some(declaring.trim_start_matches('\\').to_string())
+}
+
+/// Returns the scope wording PHP appends to a readonly access error.
+fn readonly_scope_phrase(ctx: &FunctionContext<'_>) -> String {
+    match ctx.lexical_class() {
+        Some(scope) => format!("from scope {}", scope.trim_start_matches('\\')),
+        None => "from global scope".to_string(),
+    }
+}
+
+/// Reports whether the current frame executes inside the declaring class.
+fn in_readonly_declaring_scope(ctx: &FunctionContext<'_>, declaring: &str) -> bool {
+    ctx.lexical_class().is_some_and(|scope| {
+        scope
+            .trim_start_matches('\\')
+            .eq_ignore_ascii_case(declaring.trim_start_matches('\\'))
+    })
+}
+
+/// Reports whether the current frame is the declaring class's `__clone`.
+fn in_readonly_clone_window(ctx: &FunctionContext<'_>, declaring: &str) -> bool {
+    if !in_readonly_declaring_scope(ctx, declaring) {
+        return false;
+    }
+    ctx.function
+        .source_name
+        .as_deref()
+        .unwrap_or(ctx.function.name.as_str())
+        .to_ascii_lowercase()
+        .contains("__clone")
+}
+
+/// Emits the initialized-state/scope gate for a runtime-name readonly write.
+fn emit_readonly_runtime_write_guard(
+    ctx: &mut FunctionContext<'_>,
+    slot: &PropertySlot,
+    base_reg: &str,
+    stack_cleanup: usize,
+    store_label: &str,
+) {
+    let Some(declaring) = readonly_declaring_class(ctx, slot) else {
+        return;
+    };
+    if in_readonly_clone_window(ctx, &declaring) {
+        return;
+    }
+    let initialized_label = ctx.next_label("readonly_write_initialized");
+    let refuse_uninitialized_label = ctx.next_label("readonly_write_refuse_uninitialized");
+    super::typed_property_guards::emit_typed_property_initialized_bool(ctx, slot, base_reg);
+    abi::emit_branch_if_int_result_nonzero(ctx.emitter, &initialized_label);
+    if in_readonly_declaring_scope(ctx, &declaring) {
+        abi::emit_jump(ctx.emitter, store_label);
+    } else {
+        abi::emit_jump(ctx.emitter, &refuse_uninitialized_label);
+    }
+    ctx.emitter.label(&initialized_label);
+    abi::emit_release_temporary_stack(ctx.emitter, stack_cleanup);
+    super::super::exceptions::emit_error(
+        ctx,
+        &format!(
+            "Cannot modify readonly property {declaring}::${}",
+            slot.property
+        ),
+    );
+    ctx.emitter.label(&refuse_uninitialized_label);
+    abi::emit_release_temporary_stack(ctx.emitter, stack_cleanup);
+    super::super::exceptions::emit_error(
+        ctx,
+        &format!(
+            "Cannot modify protected(set) readonly property {declaring}::${} {}",
+            slot.property,
+            readonly_scope_phrase(ctx)
+        ),
+    );
+}
+
+/// Emits the initialized-state/scope gate for a runtime-name readonly `unset()`.
+fn emit_readonly_runtime_unset_guard(
+    ctx: &mut FunctionContext<'_>,
+    slot: &PropertySlot,
+    base_reg: &str,
+) {
+    let Some(declaring) = readonly_declaring_class(ctx, slot) else {
+        return;
+    };
+    let refuse_initialized_label = ctx.next_label("readonly_unset_initialized");
+    let refuse_uninitialized_label = ctx.next_label("readonly_unset_refuse_uninitialized");
+    let allow_label = ctx.next_label("readonly_unset_allow");
+    super::typed_property_guards::emit_typed_property_initialized_bool(ctx, slot, base_reg);
+    abi::emit_branch_if_int_result_nonzero(ctx.emitter, &refuse_initialized_label);
+    if in_readonly_declaring_scope(ctx, &declaring) {
+        abi::emit_jump(ctx.emitter, &allow_label);
+    } else {
+        abi::emit_jump(ctx.emitter, &refuse_uninitialized_label);
+    }
+    ctx.emitter.label(&refuse_initialized_label);
+    super::super::exceptions::emit_error(
+        ctx,
+        &format!(
+            "Cannot unset readonly property {declaring}::${}",
+            slot.property
+        ),
+    );
+    ctx.emitter.label(&refuse_uninitialized_label);
+    super::super::exceptions::emit_error(
+        ctx,
+        &format!(
+            "Cannot unset protected(set) readonly property {declaring}::${} {}",
+            slot.property,
+            readonly_scope_phrase(ctx)
+        ),
+    );
+    ctx.emitter.label(&allow_label);
 }
 
 /// Throws the readonly dynamic-property error with the active runtime name appended.
@@ -1963,6 +2101,7 @@ pub(super) fn emit_dynamic_plan_unset(
             }
             let base_reg = abi::symbol_scratch_reg(ctx.emitter);
             ctx.load_value_to_reg(object, base_reg)?;
+            emit_readonly_runtime_unset_guard(ctx, slot, base_reg);
             detach_and_release_unset_property_value(ctx, slot, base_reg);
             Ok(())
         }
