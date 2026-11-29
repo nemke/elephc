@@ -386,7 +386,7 @@ pub(super) fn unset_property_access_has_direct_lowering(
 ) -> bool {
     if needs_native_xml_property_dispatch(ctx, object, property) { return true; }
     if checked_object_expr_class(ctx, object, member).is_none()
-        && matches!(unset_operand_type(ctx, object).codegen_repr(), PhpType::Mixed | PhpType::Union(_))
+        && unset_receiver_uses_runtime_ladder(&unset_operand_type(ctx, object))
     {
         return true;
     }
@@ -418,7 +418,7 @@ pub(super) fn lower_unset_property_access(
     // An eval barrier can widen a named receiver to Mixed. The runtime-name ladder
     // still resolves its physical slot and access rights on the current object.
     if checked_object_expr_class(ctx, object, expr).is_none()
-        && matches!(unset_operand_type(ctx, object).codegen_repr(), PhpType::Mixed | PhpType::Union(_))
+        && unset_receiver_uses_runtime_ladder(&unset_operand_type(ctx, object))
     {
         let name = Expr::new(ExprKind::StringLiteral(property.to_string()), expr.span);
         lower_unset_dynamic_property_access(ctx, object, &name, expr);
@@ -483,10 +483,19 @@ pub(super) fn unset_dynamic_property_access_has_direct_lowering(
     }
     // A boxed receiver and a union both reach the Mixed ladder in the backend, which unboxes,
     // keeps non-objects out and then dispatches on the runtime class id, so both are lowerable.
-    matches!(
-        unset_operand_type(ctx, object).codegen_repr(),
-        PhpType::Mixed | PhpType::Union(_)
-    )
+    unset_receiver_uses_runtime_ladder(&unset_operand_type(ctx, object))
+}
+
+/// Reports whether an unset receiver dispatches through the backend's runtime-class ladder.
+///
+/// A boxed `Mixed`/union value and a bare `object` receiver both carry only a runtime class;
+/// the ladder unboxes the former and uses the object header directly for the latter.
+fn unset_receiver_uses_runtime_ladder(ty: &PhpType) -> bool {
+    match ty.codegen_repr() {
+        PhpType::Mixed | PhpType::Union(_) => true,
+        PhpType::Object(name) => name.is_empty(),
+        _ => false,
+    }
 }
 
 /// Predicts unset receiver/member results while preserving narrow builtin name hints.
@@ -655,11 +664,8 @@ pub(super) fn property_unset_action(
     member: &Expr,
 ) -> Option<UnsetPropertyAction> {
     let Some((class_name, _)) = checked_object_expr_class(ctx, object, member) else {
-        return matches!(
-            unset_operand_type(ctx, object).codegen_repr(),
-            PhpType::Mixed | PhpType::Union(_)
-        )
-        .then_some(UnsetPropertyAction::RuntimeClass);
+        return unset_receiver_uses_runtime_ladder(&unset_operand_type(ctx, object))
+            .then_some(UnsetPropertyAction::RuntimeClass);
     };
     // Every `stdClass` property is a hash entry, so `unset()` is a plain key removal and
     // `stdClass` declares no magic methods that could intercept it.
