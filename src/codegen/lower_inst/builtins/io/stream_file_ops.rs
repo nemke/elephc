@@ -78,10 +78,9 @@ fn emit_close_loaded_stream_fd(ctx: &mut FunctionContext<'_>) {
     abi::emit_call_label(ctx.emitter, "__rt_user_filter_close_fd");
     match ctx.emitter.target.arch {
         Arch::AArch64 => {
-            abi::emit_symbol_address(ctx.emitter, "x9", "_stream_read_filters");
-            ctx.emitter.instruction("strb wzr, [x9, x0]");                      // clear any read filter before the descriptor can be reused
-            abi::emit_symbol_address(ctx.emitter, "x9", "_stream_write_filters");
-            ctx.emitter.instruction("strb wzr, [x9, x0]");                      // clear any write filter before the descriptor can be reused
+            abi::emit_push_reg(ctx.emitter, "x0");
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_close");
+            abi::emit_pop_reg(ctx.emitter, "x0");
             ctx.emitter.label(&native_close_label);
             ctx.emitter.syscall(6);
             ctx.emitter.instruction("cmp x0, #0");                              // test whether close() reported success
@@ -92,10 +91,10 @@ fn emit_close_loaded_stream_fd(ctx: &mut FunctionContext<'_>) {
             ctx.emitter.instruction("mov x0, #1");                              // return true when the stream close succeeded
         }
         Arch::X86_64 => {
-            abi::emit_symbol_address(ctx.emitter, "r9", "_stream_read_filters"); // read-filter table base
-            ctx.emitter.instruction("mov BYTE PTR [r9 + rax], 0");              // clear any read filter before the descriptor can be reused
-            abi::emit_symbol_address(ctx.emitter, "r9", "_stream_write_filters"); // write-filter table base
-            ctx.emitter.instruction("mov BYTE PTR [r9 + rax], 0");              // clear any write filter before the descriptor can be reused
+            abi::emit_push_reg(ctx.emitter, "rax");
+            ctx.emitter.instruction("mov rdi, rax");                            // pass the descriptor to the chain teardown helper
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_close");
+            abi::emit_pop_reg(ctx.emitter, "rax");
             ctx.emitter.label(&native_close_label);
             ctx.emitter.instruction("mov rdi, rax");                            // pass the stream fd to libc close()
             ctx.emitter.instruction("call close");                              // close the requested stream descriptor

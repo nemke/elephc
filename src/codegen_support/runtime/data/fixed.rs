@@ -1267,6 +1267,11 @@ pub(crate) fn emit_runtime_data_fixed(
     out.push_str(&comm_directive("_glob_handles", crate::codegen_support::runtime::FD_TABLE_SLOTS * 8, target));
     out.push_str(&comm_directive("_stream_read_filters", crate::codegen_support::runtime::FD_TABLE_SLOTS, target));
     out.push_str(&comm_directive("_stream_write_filters", crate::codegen_support::runtime::FD_TABLE_SLOTS, target));
+    out.push_str(&comm_directive("_stream_read_filter_extra_heads", crate::codegen_support::runtime::FD_TABLE_SLOTS * 2, target));
+    out.push_str(&comm_directive("_stream_write_filter_extra_heads", crate::codegen_support::runtime::FD_TABLE_SLOTS * 2, target));
+    let chain_node_bytes = (crate::codegen_support::runtime::FILTER_CHAIN_NODES + 1)
+        * crate::codegen_support::runtime::FILTER_CHAIN_NODE_BYTES;
+    out.push_str(&comm_directive("_stream_filter_chain_nodes", chain_node_bytes, target));
     // PHP 8.6 write_seek_mode state: a per-fd mode (0 preserve, 1 reset, 2 strict) and
     // the php-src filter label the fseek diagnostic names.
     out.push_str(&comm_directive("_stream_read_seek_modes", crate::codegen_support::runtime::FD_TABLE_SLOTS, target));

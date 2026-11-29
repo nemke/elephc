@@ -53,6 +53,7 @@ mod simplexml_wrapper_failure;
 mod fputcsv;
 mod fread;
 mod fwrite;
+mod filter_chain;
 mod http_response;
 mod response_metadata;
 mod php_input;
@@ -233,6 +234,10 @@ pub(crate) use format_sockaddr::{
 };
 pub(crate) use data_stream::emit_data_stream;
 pub(crate) use stream_filter::emit_apply_stream_filter;
+pub(crate) use filter_chain::{
+    emit_stream_filter_chain_add, emit_stream_filter_chain_apply,
+    emit_stream_filter_chain_close, FILTER_CHAIN_NODES, FILTER_CHAIN_NODE_BYTES,
+};
 pub(crate) use fsockopen::emit_fsockopen;
 pub(crate) use ftp::emit_ftp;
 pub(crate) use http::emit_http;

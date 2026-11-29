@@ -75,7 +75,7 @@ pub(crate) fn lower_stream_filter_attach(
             return lower_iconv_stream_filter_attach(ctx, inst, spec);
         }
         if let Some(id) = stream_filter_id(&filter_name) {
-            return lower_builtin_stream_filter_attach(ctx, inst, id);
+            return lower_builtin_stream_filter_attach(ctx, inst, id, name == "stream_filter_prepend");
         }
         // A constant name that reached none of the inline shapes is a user filter; it must not
         // take the run-time arm, which would emit the iconv sequence (and its libc symbols)
@@ -84,7 +84,7 @@ pub(crate) fn lower_stream_filter_attach(
     }
     let done_label = ctx.next_label("filter_dyn_done");
     lower_dynamic_iconv_filter_attach(ctx, inst, filter, &done_label)?;
-    super::filter_dispatch::lower_dynamic_filter_attach(ctx, inst)?;
+    super::filter_dispatch::lower_dynamic_filter_attach(ctx, inst, name == "stream_filter_prepend")?;
     ctx.emitter.label(&done_label);
     Ok(())
 }
@@ -714,10 +714,7 @@ pub(crate) fn lower_stream_filter_remove(
     abi::emit_call_label(ctx.emitter, "__rt_user_filter_release_fd");
     match ctx.emitter.target.arch {
         Arch::AArch64 => {
-            abi::emit_symbol_address(ctx.emitter, "x9", "_stream_read_filters");
-            ctx.emitter.instruction("strb wzr, [x9, x0]");                      // clear the read-direction filter slot for this descriptor
-            abi::emit_symbol_address(ctx.emitter, "x9", "_stream_write_filters");
-            ctx.emitter.instruction("strb wzr, [x9, x0]");                      // clear the write-direction filter slot for this descriptor
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_close");
             ctx.emitter.instruction("mov x0, #1");                              // return true after removing the filter state
             ctx.emitter.instruction(&format!("b {}", done_label));              // skip the out-of-range arm
             ctx.emitter.label(&out_of_range);
@@ -725,10 +722,8 @@ pub(crate) fn lower_stream_filter_remove(
             ctx.emitter.label(&done_label);
         }
         Arch::X86_64 => {
-            abi::emit_symbol_address(ctx.emitter, "r9", "_stream_read_filters"); // read-filter table base
-            ctx.emitter.instruction("mov BYTE PTR [r9 + rax], 0");              // clear the read-direction filter slot for this descriptor
-            abi::emit_symbol_address(ctx.emitter, "r9", "_stream_write_filters"); // write-filter table base
-            ctx.emitter.instruction("mov BYTE PTR [r9 + rax], 0");              // clear the write-direction filter slot for this descriptor
+            ctx.emitter.instruction("mov rdi, rax");                            // pass the descriptor to the chain teardown helper
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_close");
             ctx.emitter.instruction("mov eax, 1");                              // return true after removing the filter state
             ctx.emitter.instruction(&format!("jmp {}", done_label));            // skip the out-of-range arm
             ctx.emitter.label(&out_of_range);

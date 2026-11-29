@@ -114,64 +114,80 @@ pub(super) fn optional_const_i64_operand(ctx: &FunctionContext<'_>, value: Value
     }
 }
 
-/// Attaches a built-in stream filter by writing its id into per-fd direction tables.
+/// Attaches a built-in stream filter by appending or prepending its id to the
+/// per-fd direction chain.
 pub(super) fn lower_builtin_stream_filter_attach(
     ctx: &mut FunctionContext<'_>,
     inst: &Instruction,
     id: u8,
+    prepend: bool,
 ) -> Result<()> {
     let stream = expect_operand(inst, 0)?;
     load_stream_fd_to_result(ctx, stream, "stream_filter_append")?;
-    finish_builtin_stream_filter_attach(ctx, inst, id)
+    finish_builtin_stream_filter_attach(ctx, inst, id, prepend)
 }
 
 /// Attaches a builtin filter after validating its descriptor into the integer result register.
 pub(super) fn finish_builtin_stream_filter_attach(
-    ctx: &mut FunctionContext<'_>, inst: &Instruction, id: u8,
+    ctx: &mut FunctionContext<'_>, inst: &Instruction, id: u8, prepend: bool,
 ) -> Result<()> {
-    abi::emit_push_reg(ctx.emitter, abi::int_result_reg(ctx.emitter));
-    materialize_stream_filter_mode(ctx, inst)?;
     let skip_read = ctx.next_label("sf_skip_read");
     let skip_write = ctx.next_label("sf_skip_write");
     let out_of_range = ctx.next_label("sf_out_of_range");
+    abi::emit_reserve_temporary_stack(ctx.emitter, 16);
+    abi::emit_store_to_sp(ctx.emitter, abi::int_result_reg(ctx.emitter), 0);
+    materialize_stream_filter_mode(ctx, inst)?;
+    abi::emit_store_to_sp(ctx.emitter, abi::int_result_reg(ctx.emitter), 8);
     match ctx.emitter.target.arch {
         Arch::AArch64 => {
-            abi::emit_pop_reg(ctx.emitter, "x1");
-            abi::emit_branch_if_fd_table_index_out_of_range(ctx.emitter, "x1", &out_of_range);
-            ctx.emitter.instruction("tst x0, #1");                              // test whether STREAM_FILTER_READ is enabled
-            ctx.emitter.instruction(&format!("b.eq {}", skip_read));            // skip the read-filter table when the read bit is clear
-            abi::emit_symbol_address(ctx.emitter, "x9", "_stream_read_filters");
-            ctx.emitter.instruction(&format!("mov w10, #{}", id));              // materialize the built-in stream-filter id
-            ctx.emitter.instruction("strb w10, [x9, x1]");                      // record the read filter for this descriptor
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 0);
+            abi::emit_branch_if_fd_table_index_out_of_range(ctx.emitter, "x0", &out_of_range);
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "x10", 8);
+            ctx.emitter.instruction("tst x10, #1");                             // test whether STREAM_FILTER_READ is enabled
+            ctx.emitter.instruction(&format!("b.eq {}", skip_read));            // skip the read chain when the read bit is clear
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 0);
+            ctx.emitter.instruction("mov x1, #0");                              // direction = 0 (read)
+            ctx.emitter.instruction(&format!("mov x2, #{}", id));               // materialize the built-in stream-filter id
+            ctx.emitter.instruction(&format!("mov x3, #{}", prepend as u8));    // prepend flag
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_add");
             ctx.emitter.label(&skip_read);
-            ctx.emitter.instruction("tst x0, #2");                              // test whether STREAM_FILTER_WRITE is enabled
-            ctx.emitter.instruction(&format!("b.eq {}", skip_write));           // skip the write-filter table when the write bit is clear
-            abi::emit_symbol_address(ctx.emitter, "x9", "_stream_write_filters");
-            ctx.emitter.instruction(&format!("mov w10, #{}", id));              // materialize the built-in stream-filter id
-            ctx.emitter.instruction("strb w10, [x9, x1]");                      // record the write filter for this descriptor
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "x10", 8);
+            ctx.emitter.instruction("tst x10, #2");                             // test whether STREAM_FILTER_WRITE is enabled
+            ctx.emitter.instruction(&format!("b.eq {}", skip_write));           // skip the write chain when the write bit is clear
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 0);
+            ctx.emitter.instruction("mov x1, #1");                              // direction = 1 (write)
+            ctx.emitter.instruction(&format!("mov x2, #{}", id));               // materialize the built-in stream-filter id
+            ctx.emitter.instruction(&format!("mov x3, #{}", prepend as u8));    // prepend flag
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_add");
             ctx.emitter.label(&skip_write);
             ctx.emitter.label(&out_of_range);
-            ctx.emitter.instruction("mov x0, x1");                              // move the descriptor into the resource payload register
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "x0", 0);
+            abi::emit_release_temporary_stack(ctx.emitter, 16);
         }
         Arch::X86_64 => {
-            abi::emit_pop_reg(ctx.emitter, "rcx");
-            abi::emit_branch_if_fd_table_index_out_of_range(ctx.emitter, "rcx", &out_of_range);
-            ctx.emitter.instruction("test rax, 1");                             // test whether STREAM_FILTER_READ is enabled
-            ctx.emitter.instruction(&format!("jz {}", skip_read));              // skip the read-filter table when the read bit is clear
-            abi::emit_symbol_address(ctx.emitter, "r9", "_stream_read_filters"); // read-filter table base
-            ctx.emitter.instruction(
-                &format!("mov BYTE PTR [r9 + rcx], {}", id)
-            );                                                                  // record the read filter for this descriptor
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "rdi", 0);
+            abi::emit_branch_if_fd_table_index_out_of_range(ctx.emitter, "rdi", &out_of_range);
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "r10", 8);
+            ctx.emitter.instruction("test r10, 1");                             // test whether STREAM_FILTER_READ is enabled
+            ctx.emitter.instruction(&format!("jz {}", skip_read));              // skip the read chain when the read bit is clear
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "rdi", 0);
+            ctx.emitter.instruction("xor esi, esi");                            // direction = 0 (read)
+            ctx.emitter.instruction(&format!("mov edx, {}", id));               // materialize the built-in stream-filter id
+            ctx.emitter.instruction(&format!("mov ecx, {}", prepend as u8));    // prepend flag
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_add");
             ctx.emitter.label(&skip_read);
-            ctx.emitter.instruction("test rax, 2");                             // test whether STREAM_FILTER_WRITE is enabled
-            ctx.emitter.instruction(&format!("jz {}", skip_write));             // skip the write-filter table when the write bit is clear
-            abi::emit_symbol_address(ctx.emitter, "r9", "_stream_write_filters"); // write-filter table base
-            ctx.emitter.instruction(
-                &format!("mov BYTE PTR [r9 + rcx], {}", id)
-            );                                                                  // record the write filter for this descriptor
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "r10", 8);
+            ctx.emitter.instruction("test r10, 2");                             // test whether STREAM_FILTER_WRITE is enabled
+            ctx.emitter.instruction(&format!("jz {}", skip_write));             // skip the write chain when the write bit is clear
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "rdi", 0);
+            ctx.emitter.instruction("mov esi, 1");                              // direction = 1 (write)
+            ctx.emitter.instruction(&format!("mov edx, {}", id));               // materialize the built-in stream-filter id
+            ctx.emitter.instruction(&format!("mov ecx, {}", prepend as u8));    // prepend flag
+            abi::emit_call_label(ctx.emitter, "__rt_stream_filter_chain_add");
             ctx.emitter.label(&skip_write);
             ctx.emitter.label(&out_of_range);
-            ctx.emitter.instruction("mov rax, rcx");                            // move the descriptor into the resource payload register
+            abi::emit_load_temporary_stack_slot(ctx.emitter, "rax", 0);
+            abi::emit_release_temporary_stack(ctx.emitter, 16);
         }
     }
     if stream_filter_write_direction_enabled(ctx, inst)? {
@@ -234,9 +250,12 @@ pub(super) fn materialize_stream_filter_params(
     Ok(())
 }
 
-/// Emits one `stream_filter_append(): <message>` warning through the shared diagnostic
-/// channel.
-fn emit_stream_filter_warning(ctx: &mut FunctionContext<'_>, message: &str) {
+/// Emits one `<function>(): <message>` warning through the shared diagnostic channel.
+pub(super) fn emit_function_warning(
+    ctx: &mut FunctionContext<'_>,
+    function: &str,
+    message: &str,
+) {
     abi::emit_symbol_address(ctx.emitter, if ctx.emitter.target.arch == Arch::AArch64 { "x1" } else { "rdi" }, "_rt_warning_prefix");
     abi::emit_load_int_immediate(
         ctx.emitter,
@@ -244,7 +263,7 @@ fn emit_stream_filter_warning(ctx: &mut FunctionContext<'_>, message: &str) {
         "Warning: ".len() as i64,
     );
     abi::emit_call_label(ctx.emitter, "__rt_diag_warning_fragment");
-    for text in ["stream_filter_append", "(): ", message] {
+    for text in [function, "(): ", message] {
         let (label, length) = ctx.data.add_string(text.as_bytes());
         match ctx.emitter.target.arch {
             Arch::AArch64 => {
@@ -262,7 +281,7 @@ fn emit_stream_filter_warning(ctx: &mut FunctionContext<'_>, message: &str) {
     // shared dispatcher uses this length (full buffer minus the terminator) when it
     // builds `$message`, and still emits the complete line for default display.
     let handler_message_len =
-        "Warning: ".len() + "stream_filter_append".len() + "(): ".len() + message.len();
+        "Warning: ".len() + function.len() + "(): ".len() + message.len();
     abi::emit_load_int_immediate(
         ctx.emitter,
         abi::int_result_reg(ctx.emitter),
@@ -287,6 +306,11 @@ fn emit_stream_filter_warning(ctx: &mut FunctionContext<'_>, message: &str) {
         1,
     );
     abi::emit_call_label(ctx.emitter, "__rt_diag_warning");
+}
+
+/// Emits one `stream_filter_append(): <message>` warning.
+fn emit_stream_filter_warning(ctx: &mut FunctionContext<'_>, message: &str) {
+    emit_function_warning(ctx, "stream_filter_append", message);
 }
 
 /// Emits php-src's two warnings for a filter rejected by its `$params` and boxes

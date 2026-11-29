@@ -164,41 +164,174 @@ pub(super) fn emit_runtime_fopen_literal_result(
     Ok(())
 }
 
+/// Parsed `php://filter/...` URL with every known filter in application order.
+pub(super) struct PhpFilterUrl {
+    /// Read-chain filter ids, innermost resource first.
+    pub read_ids: Vec<u8>,
+    /// Write-chain filter ids, innermost resource first.
+    pub write_ids: Vec<u8>,
+    /// Filter names the runtime cannot create; php-src warns and continues.
+    pub unknown: Vec<String>,
+    /// The resource path opened after the filter segments.
+    pub resource: String,
+}
+
 /// Lowers a literal `fopen("php://filter/...", ...)` by opening and filtering `resource=`.
 pub(super) fn lower_literal_php_filter_fopen(
     ctx: &mut FunctionContext<'_>,
     inst: &Instruction,
     path: &str,
 ) -> Result<()> {
-    let Some((mode_bits, filter_id, resource)) = parse_php_filter_url(path) else {
+    let mode = expect_operand(inst, 1)?;
+    let mode_bits = fopen_mode_bits(ctx, mode)?;
+    let Some(spec) = parse_php_filter_url(path, mode_bits) else {
         emit_fd_result(ctx, -1);
         box_stream_fd_or_false_result(ctx, "fopen_php_filter");
         return store_if_result(ctx, inst);
     };
-    emit_literal_fopen_result(ctx, inst, &resource)?;
-    if mode_bits != 0 {
-        emit_php_filter_table_stamps(ctx, mode_bits, filter_id);
+    let allowed = ctx.next_label("php_filter_allowed");
+    let done = ctx.next_label("php_filter_done");
+    emit_php_filter_max_guard(
+        ctx,
+        inst,
+        3,
+        spec.read_ids.len(),
+        spec.write_ids.len(),
+        &allowed,
+    )?;
+    emit_function_warning(
+        ctx,
+        "fopen",
+        "Failed to open stream: too many filters",
+    );
+    emit_fd_result(ctx, -1);
+    box_stream_fd_or_false_result(ctx, "fopen_php_filter");
+    store_if_result(ctx, inst)?;
+    abi::emit_jump(ctx.emitter, &done);
+    ctx.emitter.label(&allowed);
+    for name in &spec.unknown {
+        emit_function_warning(ctx, "fopen", &format!("Unable to create filter ({name})"));
     }
-    store_if_result(ctx, inst)
+    emit_literal_fopen_result(ctx, inst, &spec.resource)?;
+    emit_php_filter_chain_stamps(ctx, &spec.read_ids, &spec.write_ids);
+    store_if_result(ctx, inst)?;
+    ctx.emitter.label(&done);
+    Ok(())
 }
 
-/// Parses `php://filter/[read=|write=]filter/resource=path` for literal `fopen`.
-pub(super) fn parse_php_filter_url(path: &str) -> Option<(u8, u8, String)> {
+/// Returns the read/write direction bits for a literal `fopen()` mode.
+///
+/// A dynamic mode conservatively enables both directions; php-src's mode letters
+/// are `r`, `w`, `a`, `c`, `x`, and `+`, with `b`/`t`/`e` modifiers that do not
+/// change the direction.
+fn fopen_mode_bits(ctx: &FunctionContext<'_>, mode: ValueId) -> Result<u8> {
+    let Some(text) = optional_const_string_operand(ctx, mode)? else {
+        return Ok(3);
+    };
+    let mut bits = 0;
+    if text.contains('r') || text.contains('+') {
+        bits |= 1;
+    }
+    if text.contains('w') || text.contains('+') || text.contains('a')
+        || text.contains('c') || text.contains('x')
+    {
+        bits |= 2;
+    }
+    Ok(bits)
+}
+
+/// Parses `php://filter/[read=|write=]filter[|filter...]/.../resource=path`.
+///
+/// Bare segments apply to the directions selected by `mode_bits`; `read=` and
+/// `write=` segments apply only to their chain. Filter names are split on `|`
+/// before percent-decoding, matching php-src's `php_strtok_r` + `php_url_decode`
+/// order. Nested `php://filter` resources are flattened so the inner chain runs
+/// before the outer one and the count limit covers the combined chain.
+pub(super) fn parse_php_filter_url(path: &str, mode_bits: u8) -> Option<PhpFilterUrl> {
     let spec = path.strip_prefix("php://filter/")?;
     let (filter_part, resource) = spec.split_once("/resource=")?;
-    if resource.is_empty() || resource.starts_with("php://filter") {
+    if resource.is_empty() {
         return None;
     }
-    let (mode_bits, filters) = if let Some(filters) = filter_part.strip_prefix("read=") {
-        (1u8, filters)
-    } else if let Some(filters) = filter_part.strip_prefix("write=") {
-        (2u8, filters)
+    let mut read_ids = Vec::new();
+    let mut write_ids = Vec::new();
+    let mut unknown = Vec::new();
+    for segment in filter_part.split('/') {
+        if segment.is_empty() {
+            continue;
+        }
+        let (read_chain, write_chain, filters) =
+            if segment.get(..5).is_some_and(|prefix| prefix.eq_ignore_ascii_case("read=")) {
+                (true, false, &segment[5..])
+            } else if segment.get(..6).is_some_and(|prefix| prefix.eq_ignore_ascii_case("write=")) {
+                (false, true, &segment[6..])
+            } else {
+                (mode_bits & 1 != 0, mode_bits & 2 != 0, segment)
+            };
+        for raw in filters.split('|') {
+            if raw.is_empty() {
+                continue;
+            }
+            let name = percent_decode_filter_name(raw);
+            match stream_filter_id(&name) {
+                Some(id) => {
+                    if read_chain {
+                        read_ids.push(id);
+                    }
+                    if write_chain {
+                        write_ids.push(id);
+                    }
+                }
+                None => unknown.push(name),
+            }
+        }
+    }
+    let resource = if resource.starts_with("php://filter/") {
+        let inner = parse_php_filter_url(resource, mode_bits)?;
+        read_ids.splice(0..0, inner.read_ids);
+        write_ids.splice(0..0, inner.write_ids);
+        unknown.splice(0..0, inner.unknown);
+        inner.resource
     } else {
-        (3u8, filter_part)
+        resource.to_string()
     };
-    let first_filter = filters.split('|').next().unwrap_or("");
-    let filter_id = stream_filter_id(first_filter).unwrap_or(0);
-    let mode_bits = if filter_id == 0 { 0 } else { mode_bits };
-    Some((mode_bits, filter_id, resource.to_string()))
+    Some(PhpFilterUrl {
+        read_ids,
+        write_ids,
+        unknown,
+        resource,
+    })
 }
 
+/// Decodes php-src's `php_url_decode` rules for one filter token.
+fn percent_decode_filter_name(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' if index + 2 < bytes.len() => {
+                if let (Some(high), Some(low)) = (hex_digit(bytes[index + 1]), hex_digit(bytes[index + 2])) {
+                    decoded.push(high * 16 + low);
+                    index += 3;
+                    continue;
+                }
+                decoded.push(b'%');
+            }
+            b'+' => decoded.push(b' '),
+            byte => decoded.push(byte),
+        }
+        index += 1;
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+/// Maps one ASCII hexadecimal digit to its value.
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}

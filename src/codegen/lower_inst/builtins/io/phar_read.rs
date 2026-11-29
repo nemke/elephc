@@ -177,7 +177,7 @@ fn require_absent_stream_context(
 /// Covers both spellings the argument planner produces: a `ConstNull` instruction for a literal
 /// `null` argument or a filled-in `null` default, and a `Void`-typed value for an operand the
 /// planner materialized without a concrete constant.
-fn operand_is_statically_null(ctx: &FunctionContext<'_>, value: ValueId) -> Result<bool> {
+pub(super) fn operand_is_statically_null(ctx: &FunctionContext<'_>, value: ValueId) -> Result<bool> {
     if matches!(ctx.value_php_type(value)?.codegen_repr(), PhpType::Void) {
         return Ok(true);
     }

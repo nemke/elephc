@@ -143,16 +143,8 @@ pub fn emit_fread(emitter: &mut Emitter) {
     emitter.instruction("cbz x2, __rt_fread_ret");                              // EOF and transient empty reads have no bucket to filter
     emitter.instruction("ldr x0, [sp, #0]");                                    // reload the file descriptor
     crate::codegen_support::abi::emit_branch_if_fd_table_index_out_of_range(emitter, "x0", "__rt_fread_ret");
-    crate::codegen_support::abi::emit_symbol_address(emitter, "x9", "_stream_read_filters");
-    emitter.instruction("ldrb w3, [x9, x0]");                                   // read filter id for this descriptor
-    emitter.instruction("cbz w3, __rt_fread_ret");                              // skip when no read filter is attached
-    emitter.instruction("cmp w3, #128");                                        // user-filter id range (>= USER_FILTER_ID_BASE)?
-    emitter.instruction("b.lt __rt_fread_builtin_filter");                      // built-in filter: in-place transform
-    emitter.instruction("mov x3, #0");                                          // direction = 0 (read) for the user-filter dispatch
-    emitter.instruction("bl __rt_apply_user_stream_filter");                    // x1/x2 ← user filter's transformed string
-    emitter.instruction("b __rt_fread_ret");                                    // common epilogue
-    emitter.label("__rt_fread_builtin_filter");
-    emitter.instruction("bl __rt_apply_stream_filter");                         // transform the read bytes in place; x2 = (possibly compacted) length on return
+    emitter.instruction("mov x3, #0");                                          // direction = 0 (read) for the chain helper
+    emitter.instruction("bl __rt_stream_filter_chain_apply");                   // apply every attached read filter in order; x2 may shrink
 
     // -- restore frame and return --
     emitter.label("__rt_fread_ret");
@@ -228,22 +220,11 @@ fn emit_fread_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov rdx, rax");                                        // return the successful byte count in the x86_64 elephc string-length result register
     emitter.instruction("mov rax, QWORD PTR [rbp - 24]");                       // return the reserved start pointer in the x86_64 elephc string-pointer result register
     emitter.instruction("call __rt_concat_publish");                            // advance the concat scratch offset only for scratch-backed reads
-    emitter.instruction("mov r10, QWORD PTR [rbp - 8]");                        // reload the file descriptor for the read-filter lookup
-    abi::emit_branch_if_fd_table_index_out_of_range(emitter, "r10", "__rt_fread_ret_x86");
-    abi::emit_symbol_address(emitter, "r11", "_stream_read_filters");           // materialize the read-filter table base
-    emitter.instruction("movzx ecx, BYTE PTR [r11 + r10]");                     // read filter id for this descriptor
-    emitter.instruction("test rcx, rcx");                                       // is a read filter attached to this stream?
-    emitter.instruction("jz __rt_fread_ret_x86");                               // skip when no read filter is attached
-    emitter.instruction("cmp rcx, 128");                                        // user-filter id range (>= USER_FILTER_ID_BASE)?
-    emitter.instruction("jl __rt_fread_builtin_filter_x86");                    // built-in filter: in-place transform
-    emitter.instruction("mov rdi, r10");                                        // fd into the user-filter dispatcher's first arg
-    emitter.instruction("mov rsi, rax");                                        // buf ptr into the dispatcher's second arg
-    // rdx already holds the byte count
-    emitter.instruction("xor ecx, ecx");                                        // direction = 0 (read) for the user-filter dispatch
-    emitter.instruction("call __rt_apply_user_stream_filter");                  // rax/rdx ← user filter's transformed string
-    emitter.instruction("jmp __rt_fread_ret_x86");                              // common epilogue
-    emitter.label("__rt_fread_builtin_filter_x86");
-    emitter.instruction("call __rt_apply_stream_filter");                       // transform the read bytes in place; rdx = (possibly compacted) length on return
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // reload the file descriptor for the read-filter chain
+    abi::emit_branch_if_fd_table_index_out_of_range(emitter, "rdi", "__rt_fread_ret_x86");
+    emitter.instruction("mov rsi, rax");                                        // pass the buffer pointer to the chain helper
+    emitter.instruction("xor ecx, ecx");                                        // direction = 0 (read) for the chain helper
+    emitter.instruction("call __rt_stream_filter_chain_apply");                 // apply every attached read filter in order; rdx may shrink
     emitter.label("__rt_fread_ret_x86");
     emitter.instruction("add rsp, 32");                                         // release the fread() spill slots before returning the successful string slice
     emitter.instruction("pop rbp");                                             // restore the caller frame pointer after the successful fread() path
