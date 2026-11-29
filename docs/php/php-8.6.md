@@ -81,6 +81,7 @@ instead of during production.
 
 | Item | Why it is deferred |
 |---|---|
+| `array_change_key_case()`, SOAP `classmap`/WSDL constraint validation, `SplObjectStorage::getHash()` mutation guard | The base function/option is not implemented yet, so its 8.6 validation has no surface: `array_change_key_case()` and the SOAP `classmap` option are absent, the WSDL scanner does not model occurrence constraints or integer restriction facets, and a user `SplObjectStorage::getHash()` override is not yet guarded against mutating the storage. |
 | OpenSSL server-side TLS session and early-data options | `session_get_cb`, `session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`, and `psk_server_cb` are server-stream or server-early-data options. elephc's TLS stream backend is client-only, so they remain unimplemented; client `session_data`, `session_new_cb`, `psk_client_cb`, and `early_data` are delivered. |
 
 ## Known deviations
