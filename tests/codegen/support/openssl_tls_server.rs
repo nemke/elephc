@@ -27,6 +27,11 @@ pub(crate) const OPENSSL_CLI_REQUIRE_ENV: &str = "ELEPHC_TEST_REQUIRE_OPENSSL_CL
 /// Stable token a log gate can grep for when the CLI is unavailable.
 pub(crate) const OPENSSL_CLI_SKIP_MARKER: &str = "ELEPHC_OPENSSL_CLI_SKIP_GATE";
 
+/// Returns the openssl CLI path when the s_server/s_client tools are available.
+pub(crate) fn openssl_cli_path() -> Option<&'static Path> {
+    openssl_cli()
+}
+
 /// Reports whether an `openssl` binary with the s_server/s_client tools is available.
 fn openssl_cli() -> Option<&'static Path> {
     static BINARY: OnceLock<Option<PathBuf>> = OnceLock::new();

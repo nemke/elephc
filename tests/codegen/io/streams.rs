@@ -9486,3 +9486,179 @@ fclose($server);
     client.join().expect("TLS client thread");
     assert_eq!(out, "server-ok\ngot:ping\n");
 }
+
+/// Resumes a TLS 1.2 session through the 8.6 `ssl.session_new_cb`/`ssl.session_get_cb` pair.
+///
+/// The compiled program is the server: `session_new_cb` exports each issued session,
+/// `session_get_cb` imports it back on the next handshake, and the external cache mode
+/// (no internal cache, no tickets) forces every lookup through PHP. Two `openssl s_client`
+/// runs seed and replay the session file, and the server transcript proves the second
+/// handshake resumed without issuing a new session. Skips without the managed
+/// `openssl-crypto` package or an `openssl` client CLI.
+#[test]
+fn test_stream_socket_enable_crypto_tls_server_session_callbacks_php86() {
+    const NAME: &str = "test_stream_socket_enable_crypto_tls_server_session_callbacks_php86";
+    if skip_without_openssl_native(NAME) || skip_without_openssl_cli(NAME) {
+        return;
+    }
+    let openssl = openssl_cli_path().expect("checked openssl CLI");
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock")
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "elephc_tls_session_cb_{}_{unique}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).expect("create TLS session fixture directory");
+    let ready = directory.join("ready");
+    let session_file = directory.join("session.pem");
+    let cert_path = directory.join("cert.pem");
+    let key_path = directory.join("key.pem");
+    std::fs::write(&cert_path, TEST_HTTPS_CERT_PEM).expect("write test certificate");
+    std::fs::write(&key_path, TEST_HTTPS_KEY_PEM).expect("write test key");
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("reserve TLS server port");
+    let port = listener.local_addr().expect("reserved address").port();
+    drop(listener);
+
+    let client_ready = ready.clone();
+    let client_session = session_file.clone();
+    let client_openssl = openssl.to_path_buf();
+    let client = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(300);
+        while !client_ready.exists() {
+            assert!(
+                Instant::now() < deadline,
+                "server never signalled readiness at {client_ready:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let mut outputs = Vec::new();
+        for extra in [
+            vec!["-sess_out".to_string(), client_session.display().to_string()],
+            vec!["-sess_in".to_string(), client_session.display().to_string()],
+        ] {
+            let mut command = Command::new(&client_openssl);
+            command
+                .arg("s_client")
+                .args(["-connect", &format!("127.0.0.1:{port}")])
+                .args(["-tls1_2", "-no_ticket", "-quiet"])
+                .args(&extra)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            let mut child = command.spawn().expect("spawn openssl s_client");
+            child
+                .stdin
+                .as_mut()
+                .expect("piped s_client stdin")
+                .write_all(b"ping\n")
+                .expect("send ping");
+            let output = child.wait_with_output().expect("wait for openssl s_client");
+            outputs.push(String::from_utf8_lossy(&output.stdout).into_owned());
+        }
+        outputs
+    });
+
+    let source = r#"<?php
+$sessions = [];
+$server = stream_socket_server("tcp://127.0.0.1:__PORT__");
+if ($server === false) { echo "bind-fail\n"; exit(1); }
+$context = stream_context_create(["ssl" => [
+    "local_cert" => "__CERT__",
+    "local_pk" => "__KEY__",
+    "session_id_context" => "elephc-server",
+    "session_new_cb" => function ($stream, $session) use (&$sessions) {
+        echo "new\n";
+        $sessions[bin2hex($session->id)] = $session->export();
+    },
+    "session_get_cb" => function ($stream, $id) use (&$sessions) {
+        $key = bin2hex($id);
+        echo "get:", isset($sessions[$key]) ? "hit" : "miss", "\n";
+        return isset($sessions[$key]) ? Openssl\Session::import($sessions[$key]) : null;
+    },
+]]);
+file_put_contents("__READY__", "1");
+for ($i = 0; $i < 2; $i++) {
+    $client = stream_socket_accept($server, 60);
+    if ($client === false) { echo "accept-fail\n"; exit(1); }
+    $ok = stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
+    echo $ok ? "server-ok\n" : "server-fail\n";
+    echo "got:", fread($client, 64);
+    fwrite($client, "pong\n");
+    fclose($client);
+}
+fclose($server);
+"#
+    .replace("__PORT__", &port.to_string())
+    .replace("__CERT__", &cert_path.display().to_string())
+    .replace("__KEY__", &key_path.display().to_string())
+    .replace("__READY__", &ready.display().to_string());
+    let out = compile_and_run_with_php_version(&source, elephc::php_version::PhpVersion::Php86);
+    let clients = client.join().expect("TLS client thread");
+    let _ = std::fs::remove_dir_all(&directory);
+    assert!(
+        clients.iter().all(|output| output.contains("pong")),
+        "both s_client runs must complete the handshake: {clients:?}"
+    );
+    assert_eq!(
+        out,
+        "new\nserver-ok\ngot:ping\nget:hit\nserver-ok\ngot:ping\n"
+    );
+}
+
+/// Validates the 8.6 server session callback option contracts.
+///
+/// `session_get_cb` without `session_new_cb` cannot build an external cache and
+/// raises `ValueError`; both server callback names reject non-callable values with
+/// `TypeError` before the libssl bridge is touched. Skips without the managed
+/// `openssl-crypto` package because naming the options selects that backend.
+#[test]
+fn test_stream_context_ssl_server_session_callbacks_validation_php86() {
+    const NAME: &str = "test_stream_context_ssl_server_session_callbacks_validation_php86";
+    if skip_without_openssl_native(NAME) {
+        return;
+    }
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try {
+    stream_context_create(["ssl" => [
+        "session_get_cb" => function ($stream, $id) { return null; },
+    ]]);
+    echo "no-error\n";
+} catch (ValueError $e) {
+    echo "value:", $e->getMessage(), "\n";
+}
+try {
+    stream_context_create(["ssl" => [
+        "session_new_cb" => function ($stream, $session) {},
+        "session_get_cb" => 42,
+    ]]);
+    echo "no-get-error\n";
+} catch (TypeError $e) {
+    echo "type-get:", $e->getMessage(), "\n";
+}
+try {
+    stream_context_create(["ssl" => [
+        "session_new_cb" => function ($stream, $session) {},
+        "session_remove_cb" => "missing_callback",
+    ]]);
+    echo "no-remove-error\n";
+} catch (TypeError $e) {
+    echo "type-remove:", $e->getMessage(), "\n";
+}
+"#,
+        elephc::php_version::PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "value:ssl.session_get_cb requires ssl.session_new_cb\n\
+type-get:ssl.session_get_cb must be a valid callback\n\
+type-remove:ssl.session_remove_cb must be a valid callback\n"
+    );
+}

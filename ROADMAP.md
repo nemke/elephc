@@ -1180,7 +1180,8 @@ real-world validation rather than by speculative pass work.
 - [ ] `error_include_args` remaining docref warnings — extend the same formatter/recorder to the other `php_error_docref` producers (`fopen`, `unlink`, the stream wrappers, and the prelude warnings) once each warning site carries its evaluated arguments
 - [x] Server-side TLS handshake — `stream_socket_enable_crypto(..., STREAM_CRYPTO_METHOD_TLS_SERVER)` promotes an accepted socket with `ssl.local_cert`/`ssl.local_pk` on the rustls backend, with a loopback client/server test in `tests/codegen/io/streams.rs`
 - [x] `ssl.session_id_context` — a server TLS program that names the option links the managed `openssl-crypto` backend and applies the value to the libssl server `SSL_CTX`; loopback-tested beside the rustls handshake
-- [ ] OpenSSL server-side TLS session/early-data callbacks — `ssl.session_get_cb`, `session_remove_cb`, `max_early_data`, `early_data_cb`, and `psk_server_cb` still need the libssl server callback and 0-RTT receive hooks
+- [x] OpenSSL server-side TLS session callbacks — `ssl.session_get_cb` / `session_remove_cb` install `SSL_CTX_sess_set_get_cb`/`_remove_cb` on the libssl server context, return/consume an `Openssl\Session` through the shared callable adapter, require `session_new_cb` (`ValueError`), disable the internal cache and tickets, and reuse the server `SSL_CTX` across accepts; a two-connection `openssl s_client` loopback fixture proves the resumption
+- [ ] OpenSSL server-side TLS early-data options — `ssl.max_early_data`, `early_data_cb`, and `psk_server_cb` still need the libssl 0-RTT receive and server-PSK hooks
 
 ### curl follow-ups
 

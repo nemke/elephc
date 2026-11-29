@@ -129,6 +129,59 @@ function __elephc_tls_apply_session_new($options) {
     \__elephc_tls_set_session_new_cb_cb($callback);
 }
 
+function __elephc_tls_set_server_session_get_cb_cb($callback) {
+    if ($callback === null) {
+        \__elephc_tls_set_server_session_get_cb(0, 0);
+        return;
+    }
+    if (!\is_callable($callback)) {
+        throw new \TypeError("ssl.session_get_cb must be a valid callback");
+    }
+    $normalized = \__elephc_normalize_callable($callback);
+    $wrapped = function ($stream, $id) use ($normalized) {
+        $session = $normalized(null, $id);
+        if ($session === null) {
+            return null;
+        }
+        if (!($session instanceof \Openssl\Session)) {
+            throw new \TypeError("ssl.session_get_cb must return an \\Openssl\\Session or null");
+        }
+        return $session->export();
+    };
+    $wrapped = \__elephc_normalize_callable($wrapped);
+    \__ElephcStreamContexts::$sessionCallbacks[] = $wrapped;
+    \__elephc_tls_set_server_session_get_cb(\__elephc_callable_ptr($wrapped), \__elephc_tls_adapter_addr());
+}
+
+function __elephc_tls_set_server_session_remove_cb_cb($callback) {
+    if ($callback === null) {
+        \__elephc_tls_set_server_session_remove_cb(0, 0);
+        return;
+    }
+    if (!\is_callable($callback)) {
+        throw new \TypeError("ssl.session_remove_cb must be a valid callback");
+    }
+    $normalized = \__elephc_normalize_callable($callback);
+    $wrapped = function ($stream, $id) use ($normalized) {
+        $normalized(null, $id);
+    };
+    $wrapped = \__elephc_normalize_callable($wrapped);
+    \__ElephcStreamContexts::$sessionCallbacks[] = $wrapped;
+    \__elephc_tls_set_server_session_remove_cb(\__elephc_callable_ptr($wrapped), \__elephc_tls_adapter_addr());
+}
+
+function __elephc_tls_apply_server_session_callbacks($options) {
+    $ssl = \is_array($options) ? ($options["ssl"] ?? null) : null;
+    $new = \is_array($ssl) && \array_key_exists("session_new_cb", $ssl) ? $ssl["session_new_cb"] : null;
+    $get = \is_array($ssl) && \array_key_exists("session_get_cb", $ssl) ? $ssl["session_get_cb"] : null;
+    $remove = \is_array($ssl) && \array_key_exists("session_remove_cb", $ssl) ? $ssl["session_remove_cb"] : null;
+    if ($get !== null && $new === null) {
+        throw new \ValueError("ssl.session_get_cb requires ssl.session_new_cb");
+    }
+    \__elephc_tls_set_server_session_get_cb_cb($get);
+    \__elephc_tls_set_server_session_remove_cb_cb($remove);
+}
+
 function __elephc_fopen_https($filename, $use_include_path, $context) {
     $body = \__elephc_file_get_contents($filename, $use_include_path, $context);
     if ($body === false) {

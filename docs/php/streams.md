@@ -240,7 +240,8 @@ completes on the first encrypted read/write, and subsequent `fread()`/`fwrite()`
 calls route through the same per-fd TLS session as the client path. The server
 path is selected when the crypto method is a compile-time `*_SERVER` constant; a
 run-time method expression keeps the client path. This works on the default
-rustls backend. Naming `ssl.session_id_context` selects the managed libssl
+rustls backend. Naming `ssl.session_id_context`, `ssl.session_new_cb`,
+`ssl.session_get_cb`, or `ssl.session_remove_cb` selects the managed libssl
 server context instead, applies the value to `SSL_CTX_set_session_id_context`,
 and keeps the same per-fd stream routing. OpenSSL limits that context to 32
 bytes; a longer value fails the enable call.
@@ -271,11 +272,19 @@ PHP 8.6's `ssl.session_new_cb` receives each new TLS session ticket as an
 `Openssl\Session` object. The libssl bridge exports the `SSL_SESSION` to PEM and
 re-enters compiled PHP through the shared callable adapter; the prelude imports
 the PEM and invokes `callback($stream, $session)`. The callback receives `null`
-instead of the live stream resource. The rustls server handshake and the libssl
-`ssl.session_id_context` are delivered, but the server session/early-data
-callbacks — `session_get_cb`, `session_remove_cb`, `max_early_data`,
-`early_data_cb`, and `psk_server_cb` — remain unimplemented until the libssl
-server callback and receive hooks are wired.
+instead of the live stream resource.
+
+PHP 8.6's `ssl.session_get_cb` and `ssl.session_remove_cb` provide the server
+half of session resumption. They are installed on the libssl server context
+through `SSL_CTX_sess_set_get_cb` and `SSL_CTX_sess_set_remove_cb`, with
+`session_get_cb` returning `null` or the resumed `Openssl\Session` and
+`session_remove_cb` receiving the removed id. Setting `session_get_cb` requires
+`session_new_cb` (`ValueError` otherwise), disables the internal cache and the
+session tickets so every lookup goes through PHP, and reuses one server
+`SSL_CTX` per certificate/key/`session_id_context` so the cache survives across
+accepts. Both callbacks receive `null` instead of the live stream resource.
+`max_early_data`, `early_data_cb`, and `psk_server_cb` remain unimplemented
+until the libssl 0-RTT receive and server-PSK hooks are wired.
 
 `ssl.early_data` sends a client 0-RTT payload with `SSL_write_early_data` when
 the resumed session or external PSK advertises early-data support. The

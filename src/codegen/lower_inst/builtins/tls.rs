@@ -103,6 +103,78 @@ pub(crate) fn lower_tls_mark_early_data(
     store_if_result(ctx, inst)
 }
 
+/// Lowers `__elephc_tls_set_server_session_get_cb($descriptor, $adapter)` through the
+/// published bridge slot.
+pub(crate) fn lower_tls_set_server_session_get_cb(
+    ctx: &mut FunctionContext<'_>,
+    inst: &Instruction,
+) -> Result<()> {
+    ensure_arg_count(inst, "__elephc_tls_set_server_session_get_cb", 2)?;
+    let descriptor = expect_operand(inst, 0)?;
+    let adapter = expect_operand(inst, 1)?;
+    let skip = ctx.next_label("tls_set_server_session_get_cb_done");
+    match ctx.emitter.target.arch {
+        crate::codegen::platform::Arch::AArch64 => {
+            abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_server_session_get_cb_fn", 0);
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the global unset
+            ctx.load_value_to_reg(descriptor, "x0")?;                          // descriptor argument
+            ctx.load_value_to_reg(adapter, "x1")?;                             // adapter address argument
+            ctx.emitter.instruction("blr x10");                                // install/clear the bridge callback
+        }
+        crate::codegen::platform::Arch::X86_64 => {
+            abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_server_session_get_cb_fn", 0);
+            ctx.emitter.instruction(&format!("test r10, r10"));                // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                  // skip the bridge call
+            ctx.load_value_to_reg(descriptor, "rdi")?;                         // descriptor argument
+            ctx.load_value_to_reg(adapter, "rsi")?;                            // adapter address argument
+            ctx.emitter.instruction("call r10");                               // install/clear the bridge callback
+        }
+    }
+    ctx.emitter.label(&skip);
+    abi::emit_load_int_immediate(
+        ctx.emitter,
+        abi::int_result_reg(ctx.emitter),
+        0x7fff_ffff_ffff_fffe,
+    );
+    store_if_result(ctx, inst)
+}
+
+/// Lowers `__elephc_tls_set_server_session_remove_cb($descriptor, $adapter)` through the
+/// published bridge slot.
+pub(crate) fn lower_tls_set_server_session_remove_cb(
+    ctx: &mut FunctionContext<'_>,
+    inst: &Instruction,
+) -> Result<()> {
+    ensure_arg_count(inst, "__elephc_tls_set_server_session_remove_cb", 2)?;
+    let descriptor = expect_operand(inst, 0)?;
+    let adapter = expect_operand(inst, 1)?;
+    let skip = ctx.next_label("tls_set_server_session_remove_cb_done");
+    match ctx.emitter.target.arch {
+        crate::codegen::platform::Arch::AArch64 => {
+            abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_server_session_remove_cb_fn", 0);
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the global unset
+            ctx.load_value_to_reg(descriptor, "x0")?;                          // descriptor argument
+            ctx.load_value_to_reg(adapter, "x1")?;                             // adapter address argument
+            ctx.emitter.instruction("blr x10");                                // install/clear the bridge callback
+        }
+        crate::codegen::platform::Arch::X86_64 => {
+            abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_server_session_remove_cb_fn", 0);
+            ctx.emitter.instruction(&format!("test r10, r10"));                // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                  // skip the bridge call
+            ctx.load_value_to_reg(descriptor, "rdi")?;                         // descriptor argument
+            ctx.load_value_to_reg(adapter, "rsi")?;                            // adapter address argument
+            ctx.emitter.instruction("call r10");                               // install/clear the bridge callback
+        }
+    }
+    ctx.emitter.label(&skip);
+    abi::emit_load_int_immediate(
+        ctx.emitter,
+        abi::int_result_reg(ctx.emitter),
+        0x7fff_ffff_ffff_fffe,
+    );
+    store_if_result(ctx, inst)
+}
+
 /// Lowers `__elephc_tls_set_session_new_cb($descriptor, $adapter)` through the
 /// published bridge slot.
 pub(crate) fn lower_tls_set_session_new_cb(

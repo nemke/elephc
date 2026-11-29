@@ -107,6 +107,10 @@ const SSL_SESS_CACHE_NO_INTERNAL: c_long = 0x0300;
 /// `SSL_SESS_CACHE_SERVER`.
 #[allow(dead_code)]
 const SSL_SESS_CACHE_SERVER: c_long = 2;
+/// `SSL_CTRL_OPTIONS`.
+const SSL_CTRL_OPTIONS: c_int = 32;
+/// `SSL_OP_NO_TICKET`: external server caches disable tickets.
+const SSL_OP_NO_TICKET: c_long = 0x0000_4000;
 /// `TLS1_2_VERSION`.
 #[cfg(all(test, elephc_tls_openssl_native))]
 pub(crate) const TLS1_2_VERSION: c_long = 0x0303;
@@ -219,6 +223,17 @@ extern "C" {
         ctx: *mut SSL_CTX,
         callback: Option<unsafe extern "C" fn(*mut SSL, *mut SSL_SESSION) -> c_int>,
     );
+    fn SSL_CTX_sess_set_get_cb(
+        ctx: *mut SSL_CTX,
+        callback: Option<
+            unsafe extern "C" fn(*mut SSL, *const u8, c_int, *mut c_int) -> *mut SSL_SESSION,
+        >,
+    );
+    fn SSL_CTX_sess_set_remove_cb(
+        ctx: *mut SSL_CTX,
+        callback: Option<unsafe extern "C" fn(*mut SSL_CTX, *mut SSL_SESSION)>,
+    );
+    fn SSL_SESSION_get_id(session: *const SSL_SESSION, len: *mut libc::c_uint) -> *const u8;
     fn TLS_server_method() -> *const SSL_METHOD;
     fn SSL_CTX_set_session_id_context(
         ctx: *mut SSL_CTX,
@@ -254,6 +269,8 @@ extern "C" {
 struct Entry {
     ssl: usize,
     ctx: usize,
+    /// Cached server contexts are process-lifetime; client contexts are owned.
+    owns_ctx: bool,
     stream: TcpStream,
     /// `SSL_get_early_data_status` captured before the handshake handle is
     /// published: 0 = not sent, 1 = rejected, 2 = accepted.
@@ -295,9 +312,37 @@ unsafe impl Send for SessionCallback {}
 /// The process-wide `ssl.session_new_cb` callback.
 static SESSION_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = OnceLock::new();
 
+/// The process-wide `ssl.session_get_cb` server callback.
+static SERVER_GET_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = OnceLock::new();
+
+/// The process-wide `ssl.session_remove_cb` server callback.
+static SERVER_REMOVE_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = OnceLock::new();
+
+/// Cached server contexts, keyed by certificate/key/session-id-context.
+///
+/// A server session cache lives on the `SSL_CTX`, so consecutive accepts must reuse
+/// the same context for resumption to work. These contexts are process-lifetime and
+/// deliberately never freed.
+static SERVER_CONTEXTS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
+
 /// Returns the process-wide session-new callback slot.
 fn session_callback() -> &'static Mutex<Option<SessionCallback>> {
     SESSION_CALLBACK.get_or_init(|| Mutex::new(None))
+}
+
+/// Returns the process-wide server get-session callback slot.
+fn server_get_callback() -> &'static Mutex<Option<SessionCallback>> {
+    SERVER_GET_CALLBACK.get_or_init(|| Mutex::new(None))
+}
+
+/// Returns the process-wide server remove-session callback slot.
+fn server_remove_callback() -> &'static Mutex<Option<SessionCallback>> {
+    SERVER_REMOVE_CALLBACK.get_or_init(|| Mutex::new(None))
+}
+
+/// Returns the process-wide server-context cache.
+fn server_contexts() -> &'static Mutex<HashMap<String, usize>> {
+    SERVER_CONTEXTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// One PHP-supplied external-PSK callback, decomposed at the PHP layer.
@@ -848,6 +893,7 @@ unsafe fn connect_inner(
         Entry {
             ssl: ssl as usize,
             ctx: ctx as usize,
+            owns_ctx: true,
             stream,
             early_data_status: early_status as i64,
         },
@@ -1212,7 +1258,9 @@ pub extern "C" fn elephc_tls_openssl_close(handle_id: i64) {
         unsafe {
             SSL_shutdown(entry.ssl as *mut SSL);
             SSL_free(entry.ssl as *mut SSL);
-            SSL_CTX_free(entry.ctx as *mut SSL_CTX);
+            if entry.owns_ctx {
+                SSL_CTX_free(entry.ctx as *mut SSL_CTX);
+            }
         }
         drop(entry.stream);
     }));
@@ -1428,6 +1476,208 @@ pub unsafe extern "C" fn elephc_tls_attach_fd(_fd: i32, _host: *const u8, _host_
     -1
 }
 
+/// Creates a server context from the certificate/key paths and optional session id context.
+unsafe fn create_server_ctx(cert: &str, key: &str, sid_ctx: Option<&[u8]>) -> *mut SSL_CTX {
+    let ctx = SSL_CTX_new(TLS_server_method());
+    if ctx.is_null() {
+        record_ssl_error("Failed to create TLS server context");
+        return ptr::null_mut();
+    }
+    let (Ok(cert), Ok(key)) = (CString::new(cert), CString::new(key)) else {
+        record_error("TLS server certificate or key path contains NUL");
+        SSL_CTX_free(ctx);
+        return ptr::null_mut();
+    };
+    if SSL_CTX_use_certificate_file(ctx, cert.as_ptr(), SSL_FILETYPE_PEM) != 1
+        || SSL_CTX_use_PrivateKey_file(ctx, key.as_ptr(), SSL_FILETYPE_PEM) != 1
+    {
+        record_ssl_error("Failed to load TLS server certificate or key");
+        SSL_CTX_free(ctx);
+        return ptr::null_mut();
+    }
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, None);
+    if let Some(sid) = sid_ctx {
+        if SSL_CTX_set_session_id_context(ctx, sid.as_ptr(), sid.len() as u32) != 1 {
+            record_ssl_error("Failed to set ssl.session_id_context");
+            SSL_CTX_free(ctx);
+            return ptr::null_mut();
+        }
+    }
+    ctx
+}
+
+/// Installs the process-wide server session callbacks on `ctx`.
+unsafe fn install_server_callbacks(ctx: *mut SSL_CTX) {
+    let has_get = server_get_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some();
+    let has_new = session_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some();
+    let has_remove = server_remove_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some();
+    if has_new {
+        SSL_CTX_sess_set_new_cb(ctx, Some(session_new_cb));
+    }
+    if has_get {
+        SSL_CTX_sess_set_get_cb(ctx, Some(server_session_get_cb));
+        // External caches own the sessions; the internal cache and tickets are off.
+        SSL_CTX_ctrl(
+            ctx,
+            SSL_CTRL_SET_SESS_CACHE_MODE,
+            SSL_SESS_CACHE_SERVER | SSL_SESS_CACHE_NO_INTERNAL,
+            ptr::null_mut(),
+        );
+        SSL_CTX_ctrl(
+            ctx,
+            SSL_CTRL_OPTIONS,
+            SSL_OP_NO_TICKET,
+            ptr::null_mut(),
+        );
+    } else {
+        SSL_CTX_ctrl(
+            ctx,
+            SSL_CTRL_SET_SESS_CACHE_MODE,
+            SSL_SESS_CACHE_SERVER,
+            ptr::null_mut(),
+        );
+    }
+    if has_remove {
+        SSL_CTX_sess_set_remove_cb(ctx, Some(server_session_remove_cb));
+    }
+}
+
+/// Server-side session lookup callback: asks the PHP `ssl.session_get_cb`.
+unsafe extern "C" fn server_session_get_cb(
+    _ssl: *mut SSL,
+    id: *const u8,
+    id_len: c_int,
+    copy: *mut c_int,
+) -> *mut SSL_SESSION {
+    let Some(callback) = *server_get_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    else {
+        return ptr::null_mut();
+    };
+    if id.is_null() || id_len <= 0 {
+        return ptr::null_mut();
+    }
+    let argument = PskCallArg {
+        tag: 1,
+        lo: id as i64,
+        hi: id_len as i64,
+    };
+    let mut buffer = vec![0u8; 32768];
+    let mut spec = PskCallSpec {
+        argc: 1,
+        argv: &argument as *const PskCallArg,
+        result_kind: PSK_RESULT_STRING,
+        out_buf: buffer.as_mut_ptr(),
+        out_cap: buffer.len() as i64,
+        out_len: 0,
+        status: 0,
+    };
+    let _ = (callback.adapter)(callback.descriptor, ptr::null_mut(), &mut spec);
+    if spec.status != 0 || spec.out_len <= 0 || spec.out_len > spec.out_cap {
+        return ptr::null_mut();
+    }
+    let Some(session) = parse_session(&buffer[..spec.out_len as usize]) else {
+        return ptr::null_mut();
+    };
+    if !copy.is_null() {
+        *copy = 1;
+    }
+    session
+}
+
+/// Server-side session removal callback: asks the PHP `ssl.session_remove_cb`.
+unsafe extern "C" fn server_session_remove_cb(_ctx: *mut SSL_CTX, session: *mut SSL_SESSION) {
+    let Some(callback) = *server_remove_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    else {
+        return;
+    };
+    if session.is_null() {
+        return;
+    }
+    let mut id_len: libc::c_uint = 0;
+    let id = SSL_SESSION_get_id(session, &mut id_len);
+    if id.is_null() || id_len == 0 {
+        return;
+    }
+    let argument = PskCallArg {
+        tag: 1,
+        lo: id as i64,
+        hi: id_len as i64,
+    };
+    let mut spec = PskCallSpec {
+        argc: 1,
+        argv: &argument as *const PskCallArg,
+        result_kind: 0,
+        out_buf: ptr::null_mut(),
+        out_cap: 0,
+        out_len: 0,
+        status: 0,
+    };
+    let _ = (callback.adapter)(callback.descriptor, ptr::null_mut(), &mut spec);
+}
+
+/// C ABI: installs or clears the server `ssl.session_get_cb` callback.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_server_session_get_cb(
+    descriptor: *mut c_void,
+    adapter: *const c_void,
+) {
+    let callback = session_callback_from(descriptor, adapter);
+    *server_get_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = callback;
+    if let Ok(cache) = server_contexts().lock() {
+        for ctx in cache.values() {
+            unsafe { install_server_callbacks(*ctx as *mut SSL_CTX) };
+        }
+    }
+}
+
+/// C ABI: installs or clears the server `ssl.session_remove_cb` callback.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_server_session_remove_cb(
+    descriptor: *mut c_void,
+    adapter: *const c_void,
+) {
+    let callback = session_callback_from(descriptor, adapter);
+    *server_remove_callback()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = callback;
+    if let Ok(cache) = server_contexts().lock() {
+        for ctx in cache.values() {
+            unsafe { install_server_callbacks(*ctx as *mut SSL_CTX) };
+        }
+    }
+}
+
+/// Builds a callback slot from the C descriptor/adapter pair.
+fn session_callback_from(descriptor: *mut c_void, adapter: *const c_void) -> Option<SessionCallback> {
+    if descriptor.is_null() || adapter.is_null() {
+        return None;
+    }
+    Some(SessionCallback {
+        descriptor,
+        adapter: unsafe {
+            std::mem::transmute::<
+                *const c_void,
+                unsafe extern "C" fn(*mut c_void, *mut c_void, *mut PskCallSpec) -> i64,
+            >(adapter)
+        },
+    })
+}
+
 /// Creates the server context and accepts one TLS client on `fd`.
 ///
 /// `sid_ctx` is PHP's `ssl.session_id_context`; OpenSSL caps it at
@@ -1466,37 +1716,29 @@ unsafe fn attach_server_inner(
             return -1;
         }
     }
-    let ctx = SSL_CTX_new(TLS_server_method());
-    if ctx.is_null() {
-        record_ssl_error("Failed to create TLS server context");
-        return -1;
-    }
-    let (Ok(cert), Ok(key)) = (CString::new(cert), CString::new(key)) else {
-        record_error("TLS server certificate or key path contains NUL");
-        SSL_CTX_free(ctx);
-        return -1;
-    };
-    if SSL_CTX_use_certificate_file(ctx, cert.as_ptr(), SSL_FILETYPE_PEM) != 1
-        || SSL_CTX_use_PrivateKey_file(ctx, key.as_ptr(), SSL_FILETYPE_PEM) != 1
-    {
-        record_ssl_error("Failed to load TLS server certificate or key");
-        SSL_CTX_free(ctx);
-        return -1;
-    }
-    SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, None);
-    if let Some(sid) = sid_ctx {
-        if SSL_CTX_set_session_id_context(ctx, sid.as_ptr(), sid.len() as u32) != 1 {
-            record_ssl_error("Failed to set ssl.session_id_context");
-            SSL_CTX_free(ctx);
-            return -1;
-        }
-    }
-    SSL_CTX_ctrl(
-        ctx,
-        SSL_CTRL_SET_SESS_CACHE_MODE,
-        SSL_SESS_CACHE_SERVER,
-        ptr::null_mut(),
+    let cache_key = format!(
+        "{cert}\0{key}\0{}",
+        sid_ctx.map(|sid| String::from_utf8_lossy(sid).into_owned()).unwrap_or_default()
     );
+    let ctx = {
+        let mut cache = server_contexts()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match cache.get(&cache_key).copied() {
+            Some(ctx) => {
+                ctx as *mut SSL_CTX
+            }
+            None => {
+                let ctx = create_server_ctx(cert, key, sid_ctx);
+                if ctx.is_null() {
+                    return -1;
+                }
+                cache.insert(cache_key, ctx as usize);
+                ctx
+            }
+        }
+    };
+    install_server_callbacks(ctx);
     let ssl = SSL_new(ctx);
     if ssl.is_null() {
         record_ssl_error("Failed to allocate TLS server connection");
@@ -1544,6 +1786,7 @@ unsafe fn attach_server_inner(
         Entry {
             ssl: ssl as usize,
             ctx: ctx as usize,
+            owns_ctx: false,
             stream,
             early_data_status: early_data_status as i64,
         },
@@ -1812,6 +2055,7 @@ MYQgldWOaXCRMQsHgapn+orK7iF89zA+4UDACVNiHEYS9q8CGynLckruklWdiyi3
                         Entry {
                             ssl: ssl as usize,
                             ctx: ctx as usize,
+                            owns_ctx: true,
                             stream,
                             early_data_status: 0,
                         },
@@ -1833,6 +2077,7 @@ MYQgldWOaXCRMQsHgapn+orK7iF89zA+4UDACVNiHEYS9q8CGynLckruklWdiyi3
                         Entry {
                             ssl: ssl as usize,
                             ctx: ctx as usize,
+                            owns_ctx: true,
                             stream,
                             early_data_status: 0,
                         },

@@ -857,6 +857,30 @@ pub extern "C" fn elephc_tls_set_session_new_cb(
     }
 }
 
+/// Rustls cannot run the libssl server session-lookup callback path; the libssl
+/// bridge supplies the real implementation.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_server_session_get_cb(
+    descriptor: *mut std::ffi::c_void,
+    adapter: *const std::ffi::c_void,
+) {
+    if !descriptor.is_null() || !adapter.is_null() {
+        crate::error::record("TLS session callbacks require the libssl backend");
+    }
+}
+
+/// Rustls cannot run the libssl server session-removal callback path; the
+/// libssl bridge supplies the real implementation.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_server_session_remove_cb(
+    descriptor: *mut std::ffi::c_void,
+    adapter: *const std::ffi::c_void,
+) {
+    if !descriptor.is_null() || !adapter.is_null() {
+        crate::error::record("TLS session callbacks require the libssl backend");
+    }
+}
+
 /// Rustls has no TLS 1.3 early-data path in this build.
 #[no_mangle]
 pub extern "C" fn elephc_tls_early_data_status(_handle_id: i64) -> i64 {
