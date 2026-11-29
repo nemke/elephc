@@ -571,6 +571,16 @@ pub enum RuntimeFnId {
     TlsSetEarlyDataCb,
     /// Sets the server `ssl.max_early_data` limit.
     TlsSetServerMaxEarlyData,
+    /// Sets the server ssl.session_cache mode.
+    TlsSetServerSessionCache,
+    /// Sets the server ssl.session_cache_size.
+    TlsSetServerSessionCacheSize,
+    /// Sets the server ssl.session_timeout.
+    TlsSetServerSessionTimeout,
+    /// Sets the TLS 1.3 ssl.num_tickets count.
+    TlsSetServerNumTickets,
+    /// Sets the server ssl.no_ticket switch.
+    TlsSetServerNoTicket,
     /// Runs an easy handle's configured transfer to completion.
     CurlEasyPerform,
     /// Takes the `CURLOPT_RETURNTRANSFER`-captured response body from an easy handle.
@@ -1510,6 +1520,21 @@ impl RuntimeFnId {
                 crate::ir::Effects::WRITES_GLOBAL.bits(),
             ),
             RuntimeFnId::TlsSetServerMaxEarlyData => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetServerSessionCache => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetServerSessionCacheSize => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetServerSessionTimeout => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetServerNumTickets => crate::ir::Effects::from_bits_retain(
+                crate::ir::Effects::WRITES_GLOBAL.bits(),
+            ),
+            RuntimeFnId::TlsSetServerNoTicket => crate::ir::Effects::from_bits_retain(
                 crate::ir::Effects::WRITES_GLOBAL.bits(),
             ),
             // Clone hooks and property hooks can execute arbitrary user code. I/O effects are
@@ -3050,6 +3075,11 @@ impl RuntimeFnId {
                 | RuntimeFnId::TlsSetServerPskCb
                 | RuntimeFnId::TlsSetEarlyDataCb
                 | RuntimeFnId::TlsSetServerMaxEarlyData
+                | RuntimeFnId::TlsSetServerSessionCache
+                | RuntimeFnId::TlsSetServerSessionCacheSize
+                | RuntimeFnId::TlsSetServerSessionTimeout
+                | RuntimeFnId::TlsSetServerNumTickets
+                | RuntimeFnId::TlsSetServerNoTicket
                 // `curl_reset`/`curl_upkeep` answer a bare acceptance flag and
                 // `curl_pause` a bare `CURLcode`; none of the three produces storage.
                 | RuntimeFnId::CurlEasyPause
@@ -3899,6 +3929,11 @@ impl RuntimeFnId {
             RuntimeFnId::TlsSetServerPskCb => "__elephc_tls_set_server_psk_cb",
             RuntimeFnId::TlsSetEarlyDataCb => "__elephc_tls_set_early_data_cb",
             RuntimeFnId::TlsSetServerMaxEarlyData => "__elephc_tls_set_max_early_data",
+            RuntimeFnId::TlsSetServerSessionCache => "__elephc_tls_set_session_cache",
+            RuntimeFnId::TlsSetServerSessionCacheSize => "__elephc_tls_set_session_cache_size",
+            RuntimeFnId::TlsSetServerSessionTimeout => "__elephc_tls_set_session_timeout",
+            RuntimeFnId::TlsSetServerNumTickets => "__elephc_tls_set_num_tickets",
+            RuntimeFnId::TlsSetServerNoTicket => "__elephc_tls_set_no_ticket",
             RuntimeFnId::CurlOptionKind => "__elephc_curl_option_kind",
             RuntimeFnId::CurlEasyId => "__elephc_curl_easy_id",
             RuntimeFnId::CurlMultiInit => "__elephc_curl_multi_init",

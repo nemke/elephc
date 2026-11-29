@@ -287,6 +287,16 @@ session tickets so every lookup goes through PHP, and reuses one server
 `SSL_CTX` per certificate/key/`session_id_context` so the cache survives across
 accepts. Both callbacks receive `null` instead of the live stream resource.
 
+PHP 8.6's `ssl.session_cache` enables the libssl server's internal session cache
+only when explicitly truthy; without it (and without `session_get_cb`) the cache
+is off, matching php-src's internal-cache branch. `ssl.session_cache_size`
+(positive, default 20480) and `ssl.session_timeout` (positive, default 300)
+configure that cache, while `ssl.num_tickets` sets the TLS 1.3 ticket count and
+`ssl.no_ticket` disables tickets. Setting `no_ticket = false` together with
+`session_get_cb` raises `ValueError`; `session_id_context` must be a non-empty
+string (`TypeError`). The server `SSL_CTX` is reused per
+certificate/key/`session_id_context`.
+
 PHP 8.6's `ssl.max_early_data` enables TLS 1.3 0-RTT on the libssl server
 context and must be `0..4294967295` (`ValueError` otherwise); it sets both the
 advertised and the accepted limit. `ssl.early_data_cb` is invoked with

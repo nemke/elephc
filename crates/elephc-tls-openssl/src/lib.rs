@@ -25,7 +25,7 @@ use std::net::{IpAddr, TcpStream};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
-use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicI8, AtomicI32, AtomicI64, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// Opaque libssl connection.
@@ -100,6 +100,8 @@ const TLSEXT_NAMETYPE_HOST_NAME: c_long = 0;
 const SSL_CTRL_SET_MAX_PROTO_VERSION: c_int = 124;
 /// `SSL_CTRL_SET_SESS_CACHE_MODE`.
 const SSL_CTRL_SET_SESS_CACHE_MODE: c_int = 44;
+/// `SSL_CTRL_SET_SESS_CACHE_SIZE`.
+const SSL_CTRL_SET_SESS_CACHE_SIZE: c_int = 42;
 /// `SSL_SESS_CACHE_CLIENT`.
 const SSL_SESS_CACHE_CLIENT: c_long = 0x0001;
 /// `SSL_SESS_CACHE_NO_INTERNAL`.
@@ -107,8 +109,12 @@ const SSL_SESS_CACHE_NO_INTERNAL: c_long = 0x0300;
 /// `SSL_SESS_CACHE_SERVER`.
 #[allow(dead_code)]
 const SSL_SESS_CACHE_SERVER: c_long = 2;
-/// `SSL_CTRL_OPTIONS`.
-const SSL_CTRL_OPTIONS: c_int = 32;
+/// `SSL_SESS_CACHE_OFF`.
+const SSL_SESS_CACHE_OFF: c_long = 0;
+/// php-src's `session_cache_size` default.
+const DEFAULT_SESSION_CACHE_SIZE: c_long = 20480;
+/// php-src's `session_timeout` default.
+const DEFAULT_SESSION_TIMEOUT: c_long = 300;
 /// `SSL_OP_NO_TICKET`: external server caches disable tickets.
 const SSL_OP_NO_TICKET: c_long = 0x0000_4000;
 /// `SSL_READ_EARLY_DATA_ERROR`.
@@ -268,6 +274,10 @@ extern "C" {
             *mut *mut SSL_SESSION,
         ) -> c_int>,
     );
+    fn SSL_CTX_set_timeout(ctx: *mut SSL_CTX, timeout: c_long) -> c_long;
+    fn SSL_CTX_set_num_tickets(ctx: *mut SSL_CTX, num_tickets: usize) -> usize;
+    fn SSL_CTX_set_options(ctx: *mut SSL_CTX, options: u64) -> u64;
+    fn SSL_CTX_clear_options(ctx: *mut SSL_CTX, options: u64) -> u64;
 }
 
 #[cfg(all(test, elephc_tls_openssl_native))]
@@ -336,6 +346,21 @@ static SERVER_EARLY_DATA_CALLBACK: OnceLock<Mutex<Option<SessionCallback>>> = On
 
 /// The process-wide server `ssl.max_early_data` limit.
 static SERVER_MAX_EARLY_DATA: AtomicU32 = AtomicU32::new(0);
+
+/// Server `ssl.session_cache`: -1 unset, 0 disabled, 1 enabled.
+static SERVER_SESSION_CACHE: AtomicI8 = AtomicI8::new(-1);
+
+/// Server `ssl.session_cache_size`; 0 keeps php-src's 20480 default.
+static SERVER_SESSION_CACHE_SIZE: AtomicI64 = AtomicI64::new(0);
+
+/// Server `ssl.session_timeout`; 0 keeps php-src's 300 default.
+static SERVER_SESSION_TIMEOUT: AtomicI64 = AtomicI64::new(0);
+
+/// Server `ssl.num_tickets`; -1 keeps the libssl default.
+static SERVER_NUM_TICKETS: AtomicI32 = AtomicI32::new(-1);
+
+/// Server `ssl.no_ticket`: -1 unset, 0 enabled, 1 disabled.
+static SERVER_NO_TICKET: AtomicI8 = AtomicI8::new(-1);
 
 /// Cached server contexts, keyed by certificate/key/session-id-context.
 ///
@@ -1681,6 +1706,50 @@ pub extern "C" fn elephc_tls_set_max_early_data(value: i64) {
     }
 }
 
+/// Reinstalls the process-wide server options on every cached server context.
+fn refresh_server_contexts() {
+    if let Ok(cache) = server_contexts().lock() {
+        for ctx in cache.values() {
+            unsafe { install_server_callbacks(*ctx as *mut SSL_CTX) };
+        }
+    }
+}
+
+/// C ABI: sets the server `ssl.session_cache` mode (-1 unset, 0 off, 1 on).
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_session_cache(value: i64) {
+    SERVER_SESSION_CACHE.store(value.clamp(-1, 1) as i8, Ordering::Relaxed);
+    refresh_server_contexts();
+}
+
+/// C ABI: sets the server `ssl.session_cache_size` (0 keeps the default).
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_session_cache_size(value: i64) {
+    SERVER_SESSION_CACHE_SIZE.store(value.max(0), Ordering::Relaxed);
+    refresh_server_contexts();
+}
+
+/// C ABI: sets the server `ssl.session_timeout` (0 keeps the default).
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_session_timeout(value: i64) {
+    SERVER_SESSION_TIMEOUT.store(value.max(0), Ordering::Relaxed);
+    refresh_server_contexts();
+}
+
+/// C ABI: sets the TLS 1.3 `ssl.num_tickets` count (-1 keeps the default).
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_num_tickets(value: i64) {
+    SERVER_NUM_TICKETS.store(value.clamp(-1, i32::MAX as i64) as i32, Ordering::Relaxed);
+    refresh_server_contexts();
+}
+
+/// C ABI: sets the server `ssl.no_ticket` mode (-1 unset, 0 enabled, 1 disabled).
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_no_ticket(value: i64) {
+    SERVER_NO_TICKET.store(value.clamp(-1, 1) as i8, Ordering::Relaxed);
+    refresh_server_contexts();
+}
+
 /// Creates a server context from the certificate/key paths and optional session id context.
 unsafe fn create_server_ctx(cert: &str, key: &str, sid_ctx: Option<&[u8]>) -> *mut SSL_CTX {
     let ctx = SSL_CTX_new(TLS_server_method());
@@ -1735,6 +1804,7 @@ unsafe fn install_server_callbacks(ctx: *mut SSL_CTX) {
     if has_new {
         SSL_CTX_sess_set_new_cb(ctx, Some(session_new_cb));
     }
+    let internal_cache = SERVER_SESSION_CACHE.load(Ordering::Relaxed) == 1;
     if has_get {
         SSL_CTX_sess_set_get_cb(ctx, Some(server_session_get_cb));
         // External caches own the sessions; the internal cache and tickets are off.
@@ -1744,28 +1814,74 @@ unsafe fn install_server_callbacks(ctx: *mut SSL_CTX) {
             SSL_SESS_CACHE_SERVER | SSL_SESS_CACHE_NO_INTERNAL,
             ptr::null_mut(),
         );
-        SSL_CTX_ctrl(
-            ctx,
-            SSL_CTRL_OPTIONS,
-            SSL_OP_NO_TICKET,
-            ptr::null_mut(),
-        );
-    } else {
+        SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET as u64);
+    } else if internal_cache {
         SSL_CTX_ctrl(
             ctx,
             SSL_CTRL_SET_SESS_CACHE_MODE,
             SSL_SESS_CACHE_SERVER,
             ptr::null_mut(),
         );
+        let cache_size = SERVER_SESSION_CACHE_SIZE.load(Ordering::Relaxed);
+        SSL_CTX_ctrl(
+            ctx,
+            SSL_CTRL_SET_SESS_CACHE_SIZE,
+            if cache_size > 0 {
+                cache_size as c_long
+            } else {
+                DEFAULT_SESSION_CACHE_SIZE
+            },
+            ptr::null_mut(),
+        );
+        let timeout = SERVER_SESSION_TIMEOUT.load(Ordering::Relaxed);
+        SSL_CTX_set_timeout(
+            ctx,
+            if timeout > 0 {
+                timeout as c_long
+            } else {
+                DEFAULT_SESSION_TIMEOUT
+            },
+        );
+    } else {
+        SSL_CTX_ctrl(
+            ctx,
+            SSL_CTRL_SET_SESS_CACHE_MODE,
+            SSL_SESS_CACHE_OFF,
+            ptr::null_mut(),
+        );
     }
     if has_remove {
         SSL_CTX_sess_set_remove_cb(ctx, Some(server_session_remove_cb));
+    }
+    if !has_get {
+        match SERVER_NO_TICKET.load(Ordering::Relaxed) {
+            1 => {
+                SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET as u64);
+            }
+            0 => {
+                SSL_CTX_clear_options(ctx, SSL_OP_NO_TICKET as u64);
+            }
+            _ => {}
+        }
+    }
+    let num_tickets = SERVER_NUM_TICKETS.load(Ordering::Relaxed);
+    if num_tickets >= 0 {
+        SSL_CTX_set_num_tickets(ctx, num_tickets as usize);
     }
     let max_early_data = SERVER_MAX_EARLY_DATA.load(Ordering::Relaxed);
     if max_early_data > 0 {
         SSL_CTX_set_max_early_data(ctx, max_early_data);
         // Accept as much as we advertise; the libssl default receive limit is 16 KB.
         SSL_CTX_set_recv_max_early_data(ctx, max_early_data);
+        // 0-RTT requires resumption; php-src enables the server cache when it is off.
+        if !has_get && !internal_cache {
+            SSL_CTX_ctrl(
+                ctx,
+                SSL_CTRL_SET_SESS_CACHE_MODE,
+                SSL_SESS_CACHE_SERVER,
+                ptr::null_mut(),
+            );
+        }
     }
     let has_psk_server = server_psk_callback()
         .lock()

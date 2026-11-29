@@ -9657,7 +9657,7 @@ try {
     );
     assert_eq!(
         out,
-        "value:ssl.session_get_cb requires ssl.session_new_cb\n\
+        "value:session_new_cb is required when session_get_cb is provided\n\
 type-get:ssl.session_get_cb must be a valid callback\n\
 type-remove:ssl.session_remove_cb must be a valid callback\n"
     );
@@ -9940,4 +9940,136 @@ echo $f === false ? "fail\n" : stream_get_contents($f), "\n";
         elephc::php_version::PhpVersion::Php86,
     );
     assert_eq!(out, "HELLO\n");
+}
+
+/// Validates the 8.6 server session-cache and ticket option contracts.
+#[test]
+fn test_stream_context_ssl_server_session_options_validation_php86() {
+    const NAME: &str = "test_stream_context_ssl_server_session_options_validation_php86";
+    if skip_without_openssl_native(NAME) {
+        return;
+    }
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try {
+    stream_context_create(["ssl" => ["session_cache_size" => 0]]);
+    echo "ignored-without-cache\n";
+} catch (ValueError $e) { echo "unexpected-size:", $e->getMessage(), "\n"; }
+try {
+    stream_context_create(["ssl" => ["session_cache" => true, "session_cache_size" => 0]]);
+    echo "no-size-error\n";
+} catch (ValueError $e) { echo "size:", $e->getMessage(), "\n"; }
+try {
+    stream_context_create(["ssl" => ["session_cache" => true, "session_timeout" => -1]]);
+    echo "no-timeout-error\n";
+} catch (ValueError $e) { echo "timeout:", $e->getMessage(), "\n"; }
+try {
+    stream_context_create(["ssl" => [
+        "session_new_cb" => function ($stream, $session) {},
+        "session_get_cb" => function ($stream, $id) { return null; },
+        "no_ticket" => false,
+    ]]);
+    echo "no-ticket-error\n";
+} catch (ValueError $e) { echo "tickets:", $e->getMessage(), "\n"; }
+try {
+    stream_context_create(["ssl" => ["session_id_context" => ""]]);
+    echo "no-sid-error\n";
+} catch (TypeError $e) { echo "sid:", $e->getMessage(), "\n"; }
+stream_context_create(["ssl" => [
+    "session_cache" => true,
+    "session_cache_size" => 1024,
+    "session_timeout" => 7200,
+    "num_tickets" => 4,
+    "no_ticket" => false,
+]]);
+echo "valid\n";
+"#,
+        elephc::php_version::PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "ignored-without-cache\n\
+size:session_cache_size must be positive\n\
+timeout:session_timeout must be positive\n\
+tickets:Session tickets cannot be enabled when session_get_cb is set\n\
+sid:session_id_context must be a non empty string\n\
+valid\n"
+    );
+}
+
+/// Applies the 8.6 server session-cache and ticket options on a real handshake.
+#[test]
+fn test_stream_socket_enable_crypto_tls_server_session_options_php86() {
+    const NAME: &str = "test_stream_socket_enable_crypto_tls_server_session_options_php86";
+    if skip_without_openssl_native(NAME) {
+        return;
+    }
+    use std::io::{Read, Write};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("reserve TLS server port");
+    let port = listener.local_addr().expect("reserved address").port();
+    drop(listener);
+
+    let client = std::thread::spawn(move || {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let config = rustls::ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AcceptAnyServerCert))
+            .with_no_client_auth();
+        let name = rustls::pki_types::ServerName::try_from("elephc-test")
+            .expect("loopback server name");
+        let conn = rustls::ClientConnection::new(Arc::new(config), name)
+            .expect("rustls client connection");
+        let deadline = Instant::now() + Duration::from_secs(180);
+        let tcp = loop {
+            match std::net::TcpStream::connect(("127.0.0.1", port)) {
+                Ok(stream) => break stream,
+                Err(error) if Instant::now() < deadline => {
+                    let _ = error;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => panic!("TLS client connect failed: {error}"),
+            }
+        };
+        let mut tls = rustls::StreamOwned::new(conn, tcp);
+        tls.write_all(b"ping\n").expect("send ping");
+        let mut reply = [0u8; 16];
+        let read = tls.read(&mut reply).expect("read pong");
+        assert_eq!(&reply[..read], b"pong\n");
+    });
+
+    let cert = TEST_HTTPS_CERT_PEM.replace('\n', "\\n");
+    let key = TEST_HTTPS_KEY_PEM.replace('\n', "\\n");
+    let source = r#"<?php
+file_put_contents("cert.pem", "__CERT__");
+file_put_contents("key.pem", "__KEY__");
+$server = stream_socket_server("tcp://127.0.0.1:__PORT__");
+if ($server === false) { echo "bind-fail\n"; exit(1); }
+$context = stream_context_create(["ssl" => [
+    "local_cert" => "cert.pem",
+    "local_pk" => "key.pem",
+    "session_id_context" => "elephc-server",
+    "session_cache" => true,
+    "session_cache_size" => 1024,
+    "session_timeout" => 7200,
+    "num_tickets" => 4,
+    "no_ticket" => false,
+]]);
+$client = stream_socket_accept($server, 30);
+if ($client === false) { echo "accept-fail\n"; exit(1); }
+$ok = stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
+echo $ok ? "server-ok\n" : "server-fail\n";
+echo "got:", fread($client, 64);
+fwrite($client, "pong\n");
+fclose($client);
+fclose($server);
+"#
+    .replace("__CERT__", &cert)
+    .replace("__KEY__", &key)
+    .replace("__PORT__", &port.to_string());
+    let out = compile_and_run_with_php_version(&source, elephc::php_version::PhpVersion::Php86);
+    client.join().expect("TLS client thread");
+    assert_eq!(out, "server-ok\ngot:ping\n");
 }

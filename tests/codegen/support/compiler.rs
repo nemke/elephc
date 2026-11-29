@@ -643,7 +643,12 @@ fn try_compile_source_to_asm_with_defines_repr_inner(
             || source.contains("session_get_cb")
             || source.contains("session_remove_cb")
             || source.contains("max_early_data")
-            || source.contains("early_data_cb"))
+            || source.contains("early_data_cb")            || source.contains("session_cache")
+            || source.contains("session_cache_size")
+            || source.contains("session_timeout")
+            || source.contains("num_tickets")
+            || source.contains("no_ticket")
+            )
     {
         check_result
             .required_libraries

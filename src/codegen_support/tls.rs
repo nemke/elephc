@@ -55,6 +55,26 @@ pub(crate) fn publish_tls_function_pointers(emitter: &mut Emitter) {
             "elephc_tls_set_max_early_data",
             "_elephc_tls_set_max_early_data_fn",
         ),
+        (
+            "elephc_tls_set_session_cache",
+            "_elephc_tls_set_session_cache_fn",
+        ),
+        (
+            "elephc_tls_set_session_cache_size",
+            "_elephc_tls_set_session_cache_size_fn",
+        ),
+        (
+            "elephc_tls_set_session_timeout",
+            "_elephc_tls_set_session_timeout_fn",
+        ),
+        (
+            "elephc_tls_set_num_tickets",
+            "_elephc_tls_set_num_tickets_fn",
+        ),
+        (
+            "elephc_tls_set_no_ticket",
+            "_elephc_tls_set_no_ticket_fn",
+        ),
         ("elephc_tls_write", "_elephc_tls_write_fn"),
         ("elephc_tls_read", "_elephc_tls_read_fn"),
         ("elephc_tls_close", "_elephc_tls_close_fn"),

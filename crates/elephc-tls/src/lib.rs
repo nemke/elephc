@@ -905,6 +905,47 @@ pub extern "C" fn elephc_tls_set_early_data_cb(
     }
 }
 
+/// Rustls cannot configure the libssl server session cache; the libssl bridge
+/// supplies the real implementation.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_session_cache(value: i64) {
+    if value != 0 {
+        crate::error::record("TLS session caching requires the libssl backend");
+    }
+}
+
+/// Rustls cannot configure the libssl server session cache size.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_session_cache_size(value: i64) {
+    if value != 0 {
+        crate::error::record("TLS session caching requires the libssl backend");
+    }
+}
+
+/// Rustls cannot configure the libssl server session timeout.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_session_timeout(value: i64) {
+    if value != 0 {
+        crate::error::record("TLS session caching requires the libssl backend");
+    }
+}
+
+/// Rustls cannot configure the libssl server ticket count.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_num_tickets(value: i64) {
+    if value >= 0 {
+        crate::error::record("TLS session tickets require the libssl backend");
+    }
+}
+
+/// Rustls cannot configure the libssl server ticket switch.
+#[no_mangle]
+pub extern "C" fn elephc_tls_set_no_ticket(value: i64) {
+    if value != 0 {
+        crate::error::record("TLS session tickets require the libssl backend");
+    }
+}
+
 /// Rustls has no server-side 0-RTT limit to configure.
 #[no_mangle]
 pub extern "C" fn elephc_tls_set_max_early_data(value: i64) {

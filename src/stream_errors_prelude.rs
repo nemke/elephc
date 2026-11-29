@@ -237,13 +237,95 @@ function __elephc_tls_apply_server_early_data($options) {
     \__elephc_tls_set_psk_server_cb_cb($psk);
 }
 
+function __elephc_tls_set_session_cache_option($value) {
+    \__elephc_tls_set_session_cache($value === null ? -1 : ($value ? 1 : 0));
+}
+
+function __elephc_tls_set_session_cache_size_option($value) {
+    if ($value === null) {
+        \__elephc_tls_set_session_cache_size(0);
+        return;
+    }
+    $value = (int) $value;
+    if ($value <= 0) {
+        throw new \ValueError("session_cache_size must be positive");
+    }
+    \__elephc_tls_set_session_cache_size($value);
+}
+
+function __elephc_tls_set_session_timeout_option($value) {
+    if ($value === null) {
+        \__elephc_tls_set_session_timeout(0);
+        return;
+    }
+    $value = (int) $value;
+    if ($value <= 0) {
+        throw new \ValueError("session_timeout must be positive");
+    }
+    \__elephc_tls_set_session_timeout($value);
+}
+
+function __elephc_tls_set_num_tickets_option($value) {
+    if ($value === null) {
+        \__elephc_tls_set_num_tickets(-1);
+        return;
+    }
+    $value = (int) $value;
+    \__elephc_tls_set_num_tickets($value < 0 ? -1 : $value);
+}
+
+function __elephc_tls_set_no_ticket_option($value, $has_get_cb) {
+    if ($value !== null && !$value && $has_get_cb) {
+        throw new \ValueError("Session tickets cannot be enabled when session_get_cb is set");
+    }
+    \__elephc_tls_set_no_ticket($value === null ? -1 : ($value ? 1 : 0));
+}
+
+function __elephc_tls_context_has_session_get_cb($context) {
+    $options = \__ElephcStreamContexts::$optionsById[\get_resource_id($context)] ?? [];
+    $ssl = \is_array($options) ? ($options["ssl"] ?? null) : null;
+    $get = \is_array($ssl) && \array_key_exists("session_get_cb", $ssl) ? $ssl["session_get_cb"] : null;
+    return $get !== null && $get !== "";
+}
+
+function __elephc_tls_validate_session_id_context($value) {
+    if (!\is_string($value) || \strlen($value) === 0) {
+        throw new \TypeError("session_id_context must be a non empty string");
+    }
+}
+
+function __elephc_tls_apply_server_session_options($options) {
+    $ssl = \is_array($options) ? ($options["ssl"] ?? null) : null;
+    $cache = \is_array($ssl) && \array_key_exists("session_cache", $ssl) ? $ssl["session_cache"] : null;
+    $size = \is_array($ssl) && \array_key_exists("session_cache_size", $ssl) ? $ssl["session_cache_size"] : null;
+    $timeout = \is_array($ssl) && \array_key_exists("session_timeout", $ssl) ? $ssl["session_timeout"] : null;
+    $tickets = \is_array($ssl) && \array_key_exists("num_tickets", $ssl) ? $ssl["num_tickets"] : null;
+    $noTicket = \is_array($ssl) && \array_key_exists("no_ticket", $ssl) ? $ssl["no_ticket"] : null;
+    $get = \is_array($ssl) && \array_key_exists("session_get_cb", $ssl) ? $ssl["session_get_cb"] : null;
+    $sid = \is_array($ssl) && \array_key_exists("session_id_context", $ssl) ? $ssl["session_id_context"] : null;
+    if ($sid !== null) {
+        \__elephc_tls_validate_session_id_context($sid);
+    }
+    $internal = $get === null && $cache !== null && $cache;
+    if ($internal) {
+        \__elephc_tls_set_session_cache_size_option($size);
+        \__elephc_tls_set_session_timeout_option($timeout);
+    } else {
+        \__elephc_tls_set_session_cache_size_option(null);
+        \__elephc_tls_set_session_timeout_option(null);
+    }
+    \__elephc_tls_set_session_cache_option($cache);
+    \__elephc_tls_set_num_tickets_option($tickets);
+    \__elephc_tls_set_no_ticket_option($noTicket, $get !== null);
+}
+
 function __elephc_tls_apply_server_session_callbacks($options) {
     $ssl = \is_array($options) ? ($options["ssl"] ?? null) : null;
     $new = \is_array($ssl) && \array_key_exists("session_new_cb", $ssl) ? $ssl["session_new_cb"] : null;
     $get = \is_array($ssl) && \array_key_exists("session_get_cb", $ssl) ? $ssl["session_get_cb"] : null;
     $remove = \is_array($ssl) && \array_key_exists("session_remove_cb", $ssl) ? $ssl["session_remove_cb"] : null;
     if ($get !== null && $new === null) {
-        throw new \ValueError("ssl.session_get_cb requires ssl.session_new_cb");
+        throw new \ValueError("session_new_cb is required when session_get_cb is provided");
     }
     \__elephc_tls_set_server_session_get_cb_cb($get);
     \__elephc_tls_set_server_session_remove_cb_cb($remove);

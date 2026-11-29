@@ -13,6 +13,11 @@
 pub mod __elephc_tls_adapter_addr;
 pub mod __elephc_tls_mark_early_data;
 pub mod __elephc_tls_set_early_data_cb;
+pub mod __elephc_tls_set_session_cache;
+pub mod __elephc_tls_set_session_cache_size;
+pub mod __elephc_tls_set_session_timeout;
+pub mod __elephc_tls_set_num_tickets;
+pub mod __elephc_tls_set_no_ticket;
 pub mod __elephc_tls_set_max_early_data;
 pub mod __elephc_tls_set_server_psk_cb;
 pub mod __elephc_tls_set_server_session_get_cb;

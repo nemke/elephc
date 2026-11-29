@@ -1539,5 +1539,10 @@ fn program_uses_libssl_tls(program: &[crate::parser::ast::Stmt]) -> bool {
                 || literal.eq_ignore_ascii_case("session_remove_cb")
                 || literal.eq_ignore_ascii_case("max_early_data")
                 || literal.eq_ignore_ascii_case("early_data_cb")
+                || literal.eq_ignore_ascii_case("session_cache")
+                || literal.eq_ignore_ascii_case("session_cache_size")
+                || literal.eq_ignore_ascii_case("session_timeout")
+                || literal.eq_ignore_ascii_case("num_tickets")
+                || literal.eq_ignore_ascii_case("no_ticket")
         })
 }

@@ -1297,6 +1297,10 @@ fn context_create_wrapper() -> Stmt {
                 "__elephc_tls_apply_server_early_data",
                 vec![e_var("options")],
             )),
+            s_expr(e_call(
+                "__elephc_tls_apply_server_session_options",
+                vec![e_var("options")],
+            )),
             s_return(e_var("context")),
         ])
         .build()
@@ -1730,6 +1734,111 @@ fn context_set_option_wrapper() -> Stmt {
                         ),
                         vec![s_expr(e_call(
                             "__elephc_tls_apply_max_early_data",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("session_cache")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_set_session_cache_option",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("session_cache_size")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_set_session_cache_size_option",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("session_timeout")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_set_session_timeout_option",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("num_tickets")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_set_num_tickets_option",
+                            vec![e_var("value")],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("no_ticket")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_set_no_ticket_option",
+                            vec![e_var("value"), e_call(
+                                "__elephc_tls_context_has_session_get_cb",
+                                vec![e_var("context")],
+                            )],
+                        ))],
+                        Vec::new(),
+                        None,
+                    ),
+                    s_if(
+                        e_binop(
+                            e_var("result"),
+                            BinOp::And,
+                            e_binop(
+                                e_binop(e_var("wrapper"), BinOp::StrictEq, e_str("ssl")),
+                                BinOp::And,
+                                e_binop(e_var("option"), BinOp::StrictEq, e_str("session_id_context")),
+                            ),
+                        ),
+                        vec![s_expr(e_call(
+                            "__elephc_tls_validate_session_id_context",
                             vec![e_var("value")],
                         ))],
                         Vec::new(),
