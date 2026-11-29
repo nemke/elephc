@@ -10,7 +10,7 @@ sidebar:
 
 Baseline: **PHP 8.5.10** (CLI snapshot of 2026-09-04, 68 extensions, 2169 functions, 329 classes, 3181 constants).
 
-Overall coverage: functions **1140 / 2169** (53%), classes **205 / 329** (62%), constants **1673 / 3181** (53%).
+Overall coverage: functions **1145 / 2169** (53%), classes **207 / 329** (63%), constants **1678 / 3181** (53%).
 
 ## Coverage by PHP module
 
@@ -56,7 +56,7 @@ Each cell counts the PHP-visible symbols a compiled elephc program has, against 
 | [`pdo_pgsql`](./pdo.md#functions) | - | 1 / 1 · 100% | - |
 | [`pdo_sqlite`](./pdo.md#functions) | - | 1 / 1 · 100% | - |
 | `pgsql` | 0 / 123 · 0% | 0 / 3 · 0% | 0 / 76 · 0% |
-| `phar` | - | 3 / 4 · 75% | - |
+| `phar` | - | 4 / 4 · 100% | - |
 | [`posix`](./pcntl.md#functions) | 9 / 41 · 22% | - | 0 / 43 · 0% |
 | `random` | 9 / 9 · 100% | 11 / 11 · 100% | 2 / 2 · 100% |
 | `readline` | 1 / 13 · 8% | - | 0 / 1 · 0% |
@@ -70,7 +70,7 @@ Each cell counts the PHP-visible symbols a compiled elephc program has, against 
 | `sodium` | 0 / 104 · 0% | 0 / 1 · 0% | 0 / 94 · 0% |
 | [`spl`](./spl.md#functions) | 15 / 15 · 100% | 54 / 55 · 98% | - |
 | `sqlite3` | - | 0 / 4 · 0% | 0 / 12 · 0% |
-| `standard` | 398 / 545 · 73% | 3 / 6 · 50% | 174 / 400 · 44% |
+| `standard` | 399 / 545 · 73% | 3 / 6 · 50% | 176 / 400 · 44% |
 | `sysvmsg` | 0 / 7 · 0% | 0 / 1 · 0% | 0 / 5 · 0% |
 | `sysvsem` | 0 / 4 · 0% | 0 / 1 · 0% | - |
 | `sysvshm` | 0 / 7 · 0% | 0 / 1 · 0% | - |
@@ -98,8 +98,8 @@ The counts above are what a compiled program has. Exported backend support diffe
 - `pdo` functions: 1 / 0
 - `random` functions: 9 / 3
 - `session` functions: 23 / 0
-- `standard` functions: 398 / 356
-- `standard` constants: 174 / 153
+- `standard` functions: 399 / 356
+- `standard` constants: 176 / 155
 - `zip` functions: 10 / 0
 
 Of those functions, 233 from `exif`, `gd`, `mysqli`, `pdo`, `random`, `session`, `zip` are implemented by PHP preludes and have no shared `eval_builtin!` binding. This count is separate from OPcache's dedicated interpreter handlers and native prelude dispatch, which are counted as supported inside `eval()`. See **eval() coverage of the prelude-implemented modules** under [Known limitations](#known-limitations) for what is tracked.

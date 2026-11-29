@@ -179,15 +179,15 @@
   ],
   "coverage": {
     "classes": {
-      "have": 205,
+      "have": 207,
       "total": 329
     },
     "constants": {
-      "have": 1676,
+      "have": 1678,
       "total": 3181
     },
     "functions": {
-      "have": 1140,
+      "have": 1145,
       "total": 2169
     }
   },
@@ -1244,8 +1244,8 @@
     },
     {
       "classes": {
-        "eval": 3,
-        "have": 3,
+        "eval": 4,
+        "have": 4,
         "total": 4
       },
       "constants": null,
@@ -1503,15 +1503,15 @@
         "total": 6
       },
       "constants": {
-        "eval": 153,
-        "have": 174,
+        "eval": 155,
+        "have": 176,
         "total": 400
       },
       "docs": null,
       "extension": "standard",
       "functions": {
         "eval": 356,
-        "have": 398,
+        "have": 399,
         "total": 545
       },
       "name": "standard",
