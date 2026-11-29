@@ -47,3 +47,23 @@ try { new SimpleXMLElement("a\0"); } catch (Throwable $error) { echo get_class($
         "ValueError:SimpleXMLElement::__construct(): Argument #1 ($data) must not contain any null bytes\n"
     );
 }
+
+/// `parse_str()` rejects a NUL byte in `$string` on the 8.6 profile.
+#[test]
+fn test_parse_str_rejects_nul_php86() {
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try {
+    parse_str("a\0b", $result);
+    echo "parsed\n";
+} catch (\Throwable $error) {
+    echo get_class($error), ':', $error->getMessage(), "\n";
+}
+"#,
+        PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "ValueError:parse_str(): Argument #1 ($string) must not contain any null bytes\n"
+    );
+}
