@@ -19,7 +19,7 @@ use crate::parser::ast::{BinOp, Expr, Program, Stmt, TypeExpr};
 use crate::synthetic_class::{
     e_array, e_assign, e_binop, e_bool, e_call, e_class_const, e_concat, e_concat_all, e_const, e_int,
     e_index, e_instance_of, e_method_call, e_new, e_not, e_null, e_null_coalesce, e_post_inc, e_prop, e_static_prop,
-    e_str, e_var, function, s_array_push, s_assign, s_expr, s_foreach, s_global, s_if, s_return,
+    e_spread, e_str, e_var, function, s_array_push, s_assign, s_expr, s_foreach, s_global, s_if, s_return,
     s_return_void, s_static_prop_array_assign, s_static_prop_assign, s_throw, s_while, t_class, t_mixed, t_nullable,
 };
 
@@ -386,8 +386,28 @@ fn stream_read_flush_helper() -> Stmt {
         .param("stream", t_mixed())
         .param_default("context", t_mixed(), e_null())
         .param_default("prefix", TypeExpr::Str, e_str("fread(): "))
+        .param_default("args", TypeExpr::Str, e_str(""))
         .returns(TypeExpr::Void)
         .body(vec![
+            s_if(
+                e_binop(e_var("args"), BinOp::StrictNotEq, e_str("")),
+                vec![s_assign(
+                    "prefix",
+                    e_call(
+                        "str_replace",
+                        vec![
+                            e_str("(): "),
+                            e_concat(
+                                e_concat(e_str("("), e_var("args")),
+                                e_str("): "),
+                            ),
+                            e_var("prefix"),
+                        ],
+                    ),
+                )],
+                Vec::new(),
+                None,
+            ),
             s_assign("errors", e_call("__elephc_stream_read_errors", vec![])),
             s_if(
                 e_binop(
@@ -431,8 +451,21 @@ fn stream_read_flush_helper() -> Stmt {
 fn stream_select_flush_helper() -> Stmt {
     let count = e_var("count");
     function("__elephc_stream_select_flush")
+        .param_default("args", TypeExpr::Str, e_str(""))
         .returns(TypeExpr::Void)
         .body(vec![
+            s_if(
+                e_binop(e_var("args"), BinOp::StrictNotEq, e_str("")),
+                vec![s_assign(
+                    "prefix",
+                    e_concat(
+                        e_concat(e_str("stream_select("), e_var("args")),
+                        e_str("): "),
+                    ),
+                )],
+                Vec::new(),
+                Some(vec![s_assign("prefix", e_str("stream_select(): "))]),
+            ),
             s_global(cast_globals()),
             s_assign(
                 "count",
@@ -489,7 +522,7 @@ fn stream_select_flush_helper() -> Stmt {
             ),
             s_expr(e_call(
                 "__elephc_stream_apply_errors",
-                vec![e_var("errors"), e_str("stream_select(): "), e_null()],
+                vec![e_var("errors"), e_var("prefix"), e_null()],
             )),
             s_return_void(),
         ])
@@ -514,7 +547,18 @@ fn fread_wrapper() -> Stmt {
                 "data",
                 e_call("fread", vec![e_var("stream"), e_var("length")]),
             ),
-            s_expr(e_call("__elephc_stream_read_flush", vec![e_var("stream")])),
+            s_expr(e_call(
+                "__elephc_stream_read_flush",
+                vec![
+                    e_var("stream"),
+                    e_null(),
+                    e_str("fread(): "),
+                    e_call(
+                        "__elephc_error_args_format",
+                        vec![e_spread(e_call("func_get_args", vec![]))],
+                    ),
+                ],
+            )),
             s_assign("__elephc_stream_read_count", e_var("prevCount")),
             s_assign("__elephc_stream_read_excess", e_var("prevExcess")),
             s_assign("__elephc_stream_read_class", e_var("prevClass")),
@@ -577,6 +621,10 @@ fn stream_get_contents_wrapper() -> Stmt {
                     e_var("stream"),
                     e_null(),
                     e_str("stream_get_contents(): "),
+                    e_call(
+                        "__elephc_error_args_format",
+                        vec![e_spread(e_call("func_get_args", vec![]))],
+                    ),
                 ],
             )),
             s_assign("__elephc_stream_read_count", e_var("prevCount")),
@@ -663,8 +711,21 @@ fn stream_write_errors_helper() -> Stmt {
 fn stream_write_flush_helper() -> Stmt {
     function("__elephc_stream_write_flush")
         .param("stream", t_mixed())
+        .param_default("args", TypeExpr::Str, e_str(""))
         .returns(TypeExpr::Void)
         .body(vec![
+            s_if(
+                e_binop(e_var("args"), BinOp::StrictNotEq, e_str("")),
+                vec![s_assign(
+                    "prefix",
+                    e_concat(
+                        e_concat(e_str("fwrite("), e_var("args")),
+                        e_str("): "),
+                    ),
+                )],
+                Vec::new(),
+                Some(vec![s_assign("prefix", e_str("fwrite(): "))]),
+            ),
             s_assign("errors", e_call("__elephc_stream_write_errors", vec![])),
             s_if(
                 e_binop(
@@ -688,7 +749,7 @@ fn stream_write_flush_helper() -> Stmt {
             ),
             s_expr(e_call(
                 "__elephc_stream_apply_errors",
-                vec![e_var("errors"), e_str("fwrite(): "), e_var("context")],
+                vec![e_var("errors"), e_var("prefix"), e_var("context")],
             )),
             s_return_void(),
         ])
@@ -752,7 +813,13 @@ fn fwrite_wrapper() -> Stmt {
             ),
             s_expr(e_call(
                 "__elephc_stream_write_flush",
-                vec![e_var("stream")],
+                vec![
+                    e_var("stream"),
+                    e_call(
+                        "__elephc_error_args_format",
+                        vec![e_spread(e_call("func_get_args", vec![]))],
+                    ),
+                ],
             )),
             s_assign("__elephc_stream_write_returned", e_var("prevReturned")),
             s_assign("__elephc_stream_write_requested", e_var("prevRequested")),
@@ -846,6 +913,10 @@ fn file_get_contents_wrapper() -> Stmt {
                     e_null(),
                     e_var("context"),
                     e_str("file_get_contents(): "),
+                    e_call(
+                        "__elephc_error_args_format",
+                        vec![e_spread(e_call("func_get_args", vec![]))],
+                    ),
                 ],
             )),
             s_assign("__elephc_stream_read_count", e_var("prevCount")),
@@ -1104,7 +1175,13 @@ fn stream_select_wrapper() -> Stmt {
                     ],
                 ),
             ),
-            s_expr(e_call("__elephc_stream_select_flush", vec![])),
+            s_expr(e_call(
+                "__elephc_stream_select_flush",
+                vec![e_call(
+                    "__elephc_error_args_format",
+                    vec![e_spread(e_call("func_get_args", vec![]))],
+                )],
+            )),
             s_assign("__elephc_stream_cast_count", e_var("prevCount")),
             s_assign("__elephc_stream_cast_class", e_var("prevClass")),
             s_return(e_var("result")),

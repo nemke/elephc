@@ -1162,3 +1162,37 @@ array(1) {\n  [\"k\"]=>\n  int(5)\n}\n\
 array(3) {\n  [\"a\"]=>\n  int(1)\n  [\"b\"]=>\n  int(2)\n  [\"c\"]=>\n  int(4)\n}\n"
     );
 }
+
+/// `error_include_args` prefixes the user-wrapper read warning with the evaluated args.
+#[test]
+fn test_user_wrapper_read_excess_warning_error_include_args_php86() {
+    let out = compile_and_run_capture_merged_with_php_version(
+        r#"<?php
+ini_set('error_include_args', '1');
+class ErrorStreamArgs {
+    public $context;
+    public function stream_open($path, $mode, $options, &$openedPath): bool { return true; }
+    public function stream_read(int $count): string { return str_repeat('A', $count + 1); }
+    public function stream_eof(): bool { return true; }
+    public function stream_stat(): array { return []; }
+}
+stream_wrapper_register('error-stream-args', ErrorStreamArgs::class);
+$stream = fopen('error-stream-args://x', 'r');
+set_error_handler(static function (int $severity, string $message): bool {
+    echo "handler: $message\n";
+    return true;
+});
+var_dump(fread($stream, 1));
+fclose($stream);
+"#,
+        PhpVersion::Php86,
+    );
+    assert!(
+        out.contains("handler: fread(Resource id #"),
+        "the warning must render the evaluated stream argument: {out}"
+    );
+    assert!(
+        out.contains(", 1): ErrorStreamArgs::stream_read - read 1 bytes more data than requested"),
+        "the warning must keep the wrapper message after the arguments: {out}"
+    );
+}
