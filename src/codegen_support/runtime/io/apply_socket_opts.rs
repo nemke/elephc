@@ -220,8 +220,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.tcp_nodelay()));                         // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.tcp_nodelay()));           // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -243,8 +243,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_broadcast()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_broadcast()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort, ignore failures
@@ -266,8 +266,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_keepalive()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_keepalive()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -302,8 +302,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("str wzr, [sp, #20]");                                  // a disabled linger keeps a zero timeout
     emitter.label("__rt_asco_linger_apply");
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_linger()));                           // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_linger()));             // setsockopt option name
     emitter.instruction("add x3, sp, #16");                                     // option value pointer
     emitter.instruction("mov x4, #8");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -323,8 +323,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("ldr x9, [sp, #8]");                                    // load the configured value
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepidle()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepidle()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -344,8 +344,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("ldr x9, [sp, #8]");                                    // load the configured value
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepintvl()));                       // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepintvl()));         // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -365,8 +365,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("ldr x9, [sp, #8]");                                    // load the configured value
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepcnt()));                         // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepcnt()));           // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -391,8 +391,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("b.gt __rt_asco_rcvbuf_invalid");                       // above INT_MAX → reject the stream
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_rcvbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_rcvbuf()));             // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -425,8 +425,8 @@ pub fn emit_apply_socket_client_opts(emitter: &mut Emitter) {
     emitter.instruction("b.gt __rt_asco_sndbuf_invalid");                       // above INT_MAX → reject the stream
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_sndbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_sndbuf()));             // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -499,8 +499,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_reuseaddr()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_reuseaddr()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -510,8 +510,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_reuseaddr()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_reuseaddr()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -533,8 +533,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_reuseport()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_reuseport()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort, ignore failures
@@ -556,8 +556,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_ipv6()));                        // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.ipv6_v6only()));                         // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_ipv6()));          // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.ipv6_v6only()));           // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -579,8 +579,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("mov w9, #1");                                          // option value = 1
     emitter.instruction("str w9, [sp, #8]");                                    // publish the boolean option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_keepalive()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_keepalive()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -615,8 +615,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("str wzr, [sp, #20]");                                  // a disabled linger keeps a zero timeout
     emitter.label("__rt_asso_linger_apply");
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_linger()));                           // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_linger()));             // setsockopt option name
     emitter.instruction("add x3, sp, #16");                                     // option value pointer
     emitter.instruction("mov x4, #8");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -636,8 +636,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("ldr x9, [sp, #8]");                                    // load the configured value
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepidle()));                        // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepidle()));          // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -657,8 +657,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("ldr x9, [sp, #8]");                                    // load the configured value
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepintvl()));                       // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepintvl()));         // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -678,8 +678,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("ldr x9, [sp, #8]");                                    // load the configured value
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepcnt()));                         // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.tcp_keepcnt()));           // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -704,8 +704,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("b.gt __rt_asso_rcvbuf_invalid");                       // above INT_MAX → reject the stream
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_rcvbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_rcvbuf()));             // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -738,8 +738,8 @@ pub fn emit_apply_socket_server_opts(emitter: &mut Emitter) {
     emitter.instruction("b.gt __rt_asso_sndbuf_invalid");                       // above INT_MAX → reject the stream
     emitter.instruction("str w9, [sp, #8]");                                    // publish the 32-bit option value
     emitter.instruction("ldr x0, [sp, #0]");                                    // fd
-    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov x2, #{}", plat.so_sndbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov x1, #{}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov x2, #{}", plat.so_sndbuf()));             // setsockopt option name
     emitter.instruction("add x3, sp, #8");                                      // option value pointer
     emitter.instruction("mov x4, #4");                                          // option value size
     emitter.instruction("svc #105");                                            // setsockopt — best-effort
@@ -797,8 +797,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jz __rt_asco_nodelay_skip_x");                         // falsy value → skip the setsockopt
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.tcp_nodelay()));                         // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.tcp_nodelay()));           // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -820,8 +820,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jz __rt_asco_bcast_skip_x");                           // falsy value → skip the setsockopt
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_broadcast()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_broadcast()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -843,8 +843,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jz __rt_asco_keepalive_skip_x");                       // falsy value → skip the setsockopt
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_keepalive()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_keepalive()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -879,8 +879,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov DWORD PTR [rbp - 28], 0");                         // a disabled linger keeps a zero timeout
     emitter.label("__rt_asco_linger_apply_x");
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_linger()));                           // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_linger()));             // setsockopt option name
     emitter.instruction("lea r10, [rbp - 24]");                                 // option value pointer
     emitter.instruction("mov r8d, 8");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -900,8 +900,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov rax, QWORD PTR [rbp - 16]");                       // load the configured value
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepidle()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepidle()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -921,8 +921,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov rax, QWORD PTR [rbp - 16]");                       // load the configured value
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepintvl()));                       // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepintvl()));         // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -942,8 +942,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov rax, QWORD PTR [rbp - 16]");                       // load the configured value
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepcnt()));                         // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepcnt()));           // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -968,8 +968,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jg __rt_asco_rcvbuf_invalid_x");                       // above INT_MAX → reject the stream
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_rcvbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_rcvbuf()));             // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1000,8 +1000,8 @@ fn emit_apply_socket_client_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jg __rt_asco_sndbuf_invalid_x");                       // above INT_MAX → reject the stream
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_sndbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_sndbuf()));             // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1061,8 +1061,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.label("__rt_asso_reuseaddr_apply_x");
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_reuseaddr()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_reuseaddr()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1072,8 +1072,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     // -- reuseaddr: PHP enables address reuse by default --
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_reuseaddr()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_reuseaddr()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1095,8 +1095,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jz __rt_asso_reuseport_skip_x");                       // falsy value → skip the setsockopt
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_reuseport()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_reuseport()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1118,8 +1118,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jz __rt_asso_v6only_skip_x");                          // falsy value → skip the setsockopt
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_ipv6()));                        // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.ipv6_v6only()));                         // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_ipv6()));          // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.ipv6_v6only()));           // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1141,8 +1141,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jz __rt_asso_keepalive_skip_x");                       // falsy value → skip the setsockopt
     emitter.instruction("mov DWORD PTR [rbp - 16], 1");                         // option value = 1
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_keepalive()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_keepalive()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1177,8 +1177,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov DWORD PTR [rbp - 28], 0");                         // a disabled linger keeps a zero timeout
     emitter.label("__rt_asso_linger_apply_x");
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_linger()));                           // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_linger()));             // setsockopt option name
     emitter.instruction("lea r10, [rbp - 24]");                                 // option value pointer
     emitter.instruction("mov r8d, 8");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1198,8 +1198,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov rax, QWORD PTR [rbp - 16]");                       // load the configured value
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepidle()));                        // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepidle()));          // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1219,8 +1219,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov rax, QWORD PTR [rbp - 16]");                       // load the configured value
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepintvl()));                       // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepintvl()));         // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1240,8 +1240,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("mov rax, QWORD PTR [rbp - 16]");                       // load the configured value
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));                         // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepcnt()));                         // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.ipproto_tcp()));           // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.tcp_keepcnt()));           // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1266,8 +1266,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jg __rt_asso_rcvbuf_invalid_x");                       // above INT_MAX → reject the stream
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_rcvbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_rcvbuf()));             // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall
@@ -1298,8 +1298,8 @@ fn emit_apply_socket_server_opts_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jg __rt_asso_sndbuf_invalid_x");                       // above INT_MAX → reject the stream
     emitter.instruction("mov DWORD PTR [rbp - 16], eax");                       // publish the 32-bit option value
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // fd
-    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));                          // setsockopt level
-    emitter.instruction(&format!("mov edx, {}", plat.so_sndbuf()));                           // setsockopt option name
+    emitter.instruction(&format!("mov esi, {}", plat.sol_socket()));            // setsockopt level
+    emitter.instruction(&format!("mov edx, {}", plat.so_sndbuf()));             // setsockopt option name
     emitter.instruction("lea r10, [rbp - 16]");                                 // option value pointer
     emitter.instruction("mov r8d, 4");                                          // option value size
     emitter.instruction("mov eax, 54");                                         // setsockopt syscall

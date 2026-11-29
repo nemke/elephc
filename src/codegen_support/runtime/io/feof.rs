@@ -44,7 +44,7 @@ pub fn emit_feof(emitter: &mut Emitter) {
     emitter.instruction("ret");                                                 // return to caller
     emitter.label("__rt_feof_out_of_range");
     emitter.instruction("mov x0, #0");                                          // descriptors above the side-table capacity report no tracked EOF
-    emitter.instruction("ret");
+    emitter.instruction("ret");                                                 // return the out-of-range result to the caller
 }
 
 /// x86_64 Linux implementation of `__rt_feof`.
@@ -67,5 +67,5 @@ fn emit_feof_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("ret");                                                 // return the eof flag to the caller using the standard x86_64 integer result register
     emitter.label("__rt_feof_out_of_range_x86");
     emitter.instruction("xor eax, eax");                                        // descriptors above the side-table capacity report no tracked EOF
-    emitter.instruction("ret");
+    emitter.instruction("ret");                                                 // return the out-of-range result to the caller
 }
