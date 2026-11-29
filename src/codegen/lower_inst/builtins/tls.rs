@@ -77,22 +77,22 @@ pub(crate) fn lower_tls_mark_early_data(
                 "mov x10, #{}",
                 crate::codegen_support::runtime::FD_TABLE_SLOTS
             ));                                                                 // fd table capacity
-            ctx.emitter.instruction(&format!("cmp {fd}, x10"));                // is the stream fd inside the flag table?
-            ctx.emitter.instruction(&format!("b.hs {skip}"));                  // out of range: leave it unmarked
+            ctx.emitter.instruction(&format!("cmp {fd}, x10"));                 // is the stream fd inside the flag table?
+            ctx.emitter.instruction(&format!("b.hs {skip}"));                   // out of range: leave it unmarked
             abi::emit_load_symbol_to_reg(ctx.emitter, "x11", "_https_early_data_status", 0);
             abi::emit_symbol_address(ctx.emitter, "x12", "_https_early_data_flags");
-            ctx.emitter.instruction(&format!("strb w11, [x12, {fd}]"));        // publish the early-data status for this stream
+            ctx.emitter.instruction(&format!("strb w11, [x12, {fd}]"));         // publish the early-data status for this stream
         }
         crate::codegen::platform::Arch::X86_64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_https_early_data_attempted", 0);
-            ctx.emitter.instruction(&format!("test r10, r10"));                // no 0-RTT attempt: leave the stream unmarked
-            ctx.emitter.instruction(&format!("jz {skip}"));                    // skip the status publication
+            ctx.emitter.instruction(&format!("test r10, r10"));                 // no 0-RTT attempt: leave the stream unmarked
+            ctx.emitter.instruction(&format!("jz {skip}"));                     // skip the status publication
             ctx.emitter.instruction(&format!(
                 "mov r11, {}",
                 crate::codegen_support::runtime::FD_TABLE_SLOTS
             ));                                                                 // fd table capacity
-            ctx.emitter.instruction(&format!("cmp {fd}, r11"));                // is the stream fd inside the flag table?
-            ctx.emitter.instruction(&format!("jae {skip}"));                   // out of range: leave it unmarked
+            ctx.emitter.instruction(&format!("cmp {fd}, r11"));                 // is the stream fd inside the flag table?
+            ctx.emitter.instruction(&format!("jae {skip}"));                    // out of range: leave it unmarked
             abi::emit_load_symbol_to_reg(ctx.emitter, "r11", "_https_early_data_status", 0);
             abi::emit_symbol_address(ctx.emitter, "r10", "_https_early_data_flags");
             ctx.emitter.instruction(&format!("mov BYTE PTR [r10 + {fd}], r11b")); // publish the early-data status for this stream
@@ -116,18 +116,18 @@ pub(crate) fn lower_tls_set_server_session_get_cb(
     match ctx.emitter.target.arch {
         crate::codegen::platform::Arch::AArch64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_server_session_get_cb_fn", 0);
-            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));               // no TLS bridge: leave the global unset
             ctx.load_value_to_reg(descriptor, "x0")?;                          // descriptor argument
             ctx.load_value_to_reg(adapter, "x1")?;                             // adapter address argument
-            ctx.emitter.instruction("blr x10");                                // install/clear the bridge callback
+            ctx.emitter.instruction("blr x10");                                 // install/clear the bridge callback
         }
         crate::codegen::platform::Arch::X86_64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_server_session_get_cb_fn", 0);
-            ctx.emitter.instruction(&format!("test r10, r10"));                // no TLS bridge: leave the global unset
-            ctx.emitter.instruction(&format!("jz {skip}"));                  // skip the bridge call
+            ctx.emitter.instruction(&format!("test r10, r10"));                 // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                     // skip the bridge call
             ctx.load_value_to_reg(descriptor, "rdi")?;                         // descriptor argument
             ctx.load_value_to_reg(adapter, "rsi")?;                            // adapter address argument
-            ctx.emitter.instruction("call r10");                               // install/clear the bridge callback
+            ctx.emitter.instruction("call r10");                                // install/clear the bridge callback
         }
     }
     ctx.emitter.label(&skip);
@@ -152,18 +152,18 @@ pub(crate) fn lower_tls_set_server_session_remove_cb(
     match ctx.emitter.target.arch {
         crate::codegen::platform::Arch::AArch64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_server_session_remove_cb_fn", 0);
-            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));               // no TLS bridge: leave the global unset
             ctx.load_value_to_reg(descriptor, "x0")?;                          // descriptor argument
             ctx.load_value_to_reg(adapter, "x1")?;                             // adapter address argument
-            ctx.emitter.instruction("blr x10");                                // install/clear the bridge callback
+            ctx.emitter.instruction("blr x10");                                 // install/clear the bridge callback
         }
         crate::codegen::platform::Arch::X86_64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_server_session_remove_cb_fn", 0);
-            ctx.emitter.instruction(&format!("test r10, r10"));                // no TLS bridge: leave the global unset
-            ctx.emitter.instruction(&format!("jz {skip}"));                  // skip the bridge call
+            ctx.emitter.instruction(&format!("test r10, r10"));                 // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                     // skip the bridge call
             ctx.load_value_to_reg(descriptor, "rdi")?;                         // descriptor argument
             ctx.load_value_to_reg(adapter, "rsi")?;                            // adapter address argument
-            ctx.emitter.instruction("call r10");                               // install/clear the bridge callback
+            ctx.emitter.instruction("call r10");                                // install/clear the bridge callback
         }
     }
     ctx.emitter.label(&skip);
@@ -188,18 +188,18 @@ pub(crate) fn lower_tls_set_server_psk_cb(
     match ctx.emitter.target.arch {
         crate::codegen::platform::Arch::AArch64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_server_psk_cb_fn", 0);
-            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));               // no TLS bridge: leave the global unset
             ctx.load_value_to_reg(descriptor, "x0")?;                          // descriptor argument
             ctx.load_value_to_reg(adapter, "x1")?;                             // adapter address argument
-            ctx.emitter.instruction("blr x10");                                // install/clear the bridge callback
+            ctx.emitter.instruction("blr x10");                                 // install/clear the bridge callback
         }
         crate::codegen::platform::Arch::X86_64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_server_psk_cb_fn", 0);
-            ctx.emitter.instruction(&format!("test r10, r10"));                // no TLS bridge: leave the global unset
-            ctx.emitter.instruction(&format!("jz {skip}"));                  // skip the bridge call
+            ctx.emitter.instruction(&format!("test r10, r10"));                 // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                     // skip the bridge call
             ctx.load_value_to_reg(descriptor, "rdi")?;                         // descriptor argument
             ctx.load_value_to_reg(adapter, "rsi")?;                            // adapter address argument
-            ctx.emitter.instruction("call r10");                               // install/clear the bridge callback
+            ctx.emitter.instruction("call r10");                                // install/clear the bridge callback
         }
     }
     ctx.emitter.label(&skip);
@@ -224,18 +224,18 @@ pub(crate) fn lower_tls_set_early_data_cb(
     match ctx.emitter.target.arch {
         crate::codegen::platform::Arch::AArch64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_early_data_cb_fn", 0);
-            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));               // no TLS bridge: leave the global unset
             ctx.load_value_to_reg(descriptor, "x0")?;                          // descriptor argument
             ctx.load_value_to_reg(adapter, "x1")?;                             // adapter address argument
-            ctx.emitter.instruction("blr x10");                                // install/clear the bridge callback
+            ctx.emitter.instruction("blr x10");                                 // install/clear the bridge callback
         }
         crate::codegen::platform::Arch::X86_64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_early_data_cb_fn", 0);
-            ctx.emitter.instruction(&format!("test r10, r10"));                // no TLS bridge: leave the global unset
-            ctx.emitter.instruction(&format!("jz {skip}"));                  // skip the bridge call
+            ctx.emitter.instruction(&format!("test r10, r10"));                 // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                     // skip the bridge call
             ctx.load_value_to_reg(descriptor, "rdi")?;                         // descriptor argument
             ctx.load_value_to_reg(adapter, "rsi")?;                            // adapter address argument
-            ctx.emitter.instruction("call r10");                               // install/clear the bridge callback
+            ctx.emitter.instruction("call r10");                                // install/clear the bridge callback
         }
     }
     ctx.emitter.label(&skip);
@@ -258,16 +258,16 @@ pub(crate) fn lower_tls_set_max_early_data(
     match ctx.emitter.target.arch {
         crate::codegen::platform::Arch::AArch64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_max_early_data_fn", 0);
-            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the limit unset
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));               // no TLS bridge: leave the limit unset
             ctx.load_value_to_reg(value, "x0")?;                               // limit argument
-            ctx.emitter.instruction("blr x10");                                // store the server early-data limit
+            ctx.emitter.instruction("blr x10");                                 // store the server early-data limit
         }
         crate::codegen::platform::Arch::X86_64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_max_early_data_fn", 0);
-            ctx.emitter.instruction("test r10, r10");                          // no TLS bridge: leave the limit unset
-            ctx.emitter.instruction(&format!("jz {skip}"));                    // skip the bridge call
+            ctx.emitter.instruction("test r10, r10");                           // no TLS bridge: leave the limit unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                     // skip the bridge call
             ctx.load_value_to_reg(value, "rdi")?;                              // limit argument
-            ctx.emitter.instruction("call r10");                               // store the server early-data limit
+            ctx.emitter.instruction("call r10");                                // store the server early-data limit
         }
     }
     ctx.emitter.label(&skip);
@@ -292,18 +292,18 @@ pub(crate) fn lower_tls_set_session_new_cb(
     match ctx.emitter.target.arch {
         crate::codegen::platform::Arch::AArch64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "x10", "_elephc_tls_set_session_new_cb_fn", 0);
-            ctx.emitter.instruction(&format!("cbz x10, {skip}"));             // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("cbz x10, {skip}"));               // no TLS bridge: leave the global unset
             ctx.load_value_to_reg(descriptor, "x0")?;                          // descriptor argument
             ctx.load_value_to_reg(adapter, "x1")?;                             // adapter address argument
-            ctx.emitter.instruction("blr x10");                                // install/clear the bridge callback
+            ctx.emitter.instruction("blr x10");                                 // install/clear the bridge callback
         }
         crate::codegen::platform::Arch::X86_64 => {
             abi::emit_load_symbol_to_reg(ctx.emitter, "r10", "_elephc_tls_set_session_new_cb_fn", 0);
-            ctx.emitter.instruction(&format!("test r10, r10"));                // no TLS bridge: leave the global unset
-            ctx.emitter.instruction(&format!("jz {skip}"));                    // skip the bridge call
+            ctx.emitter.instruction(&format!("test r10, r10"));                 // no TLS bridge: leave the global unset
+            ctx.emitter.instruction(&format!("jz {skip}"));                     // skip the bridge call
             ctx.load_value_to_reg(descriptor, "rdi")?;                         // descriptor argument
             ctx.load_value_to_reg(adapter, "rsi")?;                            // adapter address argument
-            ctx.emitter.instruction("call r10");                               // install/clear the bridge callback
+            ctx.emitter.instruction("call r10");                                // install/clear the bridge callback
         }
     }
     ctx.emitter.label(&skip);

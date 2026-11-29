@@ -33,73 +33,73 @@ pub fn emit_fs(emitter: &mut Emitter) {
     emitter.label_global("__rt_unlink");
 
     // -- set up stack frame --
-    emitter.instruction("sub sp, sp, #80");                                         // reserve path, message, and argument spill slots
-    emitter.instruction("stp x29, x30, [sp, #64]");                                 // save frame pointer and return address
-    emitter.instruction("add x29, sp, #64");                                        // establish new frame pointer
-    emitter.instruction("str x1, [sp, #0]");                                        // save the PHP path pointer for the filename fallback
-    emitter.instruction("str x2, [sp, #8]");                                        // save the PHP path length for the filename fallback
+    emitter.instruction("sub sp, sp, #80");                                     // reserve path, message, and argument spill slots
+    emitter.instruction("stp x29, x30, [sp, #64]");                             // save frame pointer and return address
+    emitter.instruction("add x29, sp, #64");                                    // establish new frame pointer
+    emitter.instruction("str x1, [sp, #0]");                                    // save the PHP path pointer for the filename fallback
+    emitter.instruction("str x2, [sp, #8]");                                    // save the PHP path length for the filename fallback
 
     // -- null-terminate path and call unlink --
-    emitter.instruction("bl __rt_cstr");                                            // convert path to C string, x0=cstr
+    emitter.instruction("bl __rt_cstr");                                        // convert path to C string, x0=cstr
     emitter.syscall(10);
 
     // -- emit the warning on failure, or report success --
     if emitter.platform.needs_cmp_before_error_branch() {
-        emitter.instruction("cmp x0, #0");                                              // compare the Linux unlink result against the success sentinel
+        emitter.instruction("cmp x0, #0");                                      // compare the Linux unlink result against the success sentinel
     }
-    emitter.instruction(&emitter.platform.branch_on_syscall_success("__rt_unlink_ok"));// skip the warning when the file was removed
+    emitter.instruction(&emitter.platform.branch_on_syscall_success("__rt_unlink_ok")); // skip the warning when the file was removed
     if emitter.platform == Platform::Linux {
-        emitter.instruction("neg x0, x0");                                              // Linux returns -errno: recover the positive errno value
+        emitter.instruction("neg x0, x0");                                      // Linux returns -errno: recover the positive errno value
     }
-    emitter.instruction("str x0, [sp, #16]");                                       // save errno for strerror()
+    emitter.instruction("str x0, [sp, #16]");                                   // save errno for strerror()
     emitter.bl_c("strerror");                                                       // resolve the platform message for errno, x0=message pointer
-    emitter.instruction("str x0, [sp, #24]");                                       // save the message pointer for the warning fragments
+    emitter.instruction("str x0, [sp, #24]");                                   // save the message pointer for the warning fragments
     emitter.bl_c("strlen");                                                         // measure the platform message, x0=message length
-    emitter.instruction("str x0, [sp, #32]");                                       // save the message length for the warning fragments
+    emitter.instruction("str x0, [sp, #32]");                                   // save the message length for the warning fragments
 
     // -- failure warning: unlink(<args>): <errno message> --
     let global = crate::names::ir_global_symbol("__elephc_error_args");
     abi::emit_symbol_address(emitter, "x1", "_diag_unlink_prefix");                 // pass "Warning: unlink("
-    emitter.instruction("mov x2, #16");                                             // pass the prefix byte length
-    emitter.instruction("bl __rt_diag_warning_fragment");                           // start the failure warning
+    emitter.instruction("mov x2, #16");                                         // pass the prefix byte length
+    emitter.instruction("bl __rt_diag_warning_fragment");                       // start the failure warning
     abi::emit_symbol_address(emitter, "x9", &global);                               // address the hidden error_include_args value
-    emitter.instruction("ldr x0, [x9]");                                            // load the boxed error_include_args value
-    emitter.instruction("cbz x0, __rt_unlink_use_path");                            // no formatted arguments: use the filename
-    emitter.instruction("bl __rt_mixed_unbox");                                     // unbox the formatted argument string
-    emitter.instruction("cmp x0, #1");                                              // runtime tag 1 = string
-    emitter.instruction("b.ne __rt_unlink_use_path");                               // a non-string never reaches the warning
-    emitter.instruction("cbz x2, __rt_unlink_use_path");                            // an empty argument list uses the filename
-    emitter.instruction("str x1, [sp, #40]");                                       // save the formatted argument pointer
-    emitter.instruction("str x2, [sp, #48]");                                       // save the formatted argument length
-    emitter.instruction("ldr x1, [sp, #40]");                                       // reload the formatted argument pointer
-    emitter.instruction("ldr x2, [sp, #48]");                                       // reload the formatted argument length
-    emitter.instruction("bl __rt_diag_warning_fragment");                           // append the formatted arguments
-    emitter.instruction("b __rt_unlink_args_done");                                 // skip the filename fallback
+    emitter.instruction("ldr x0, [x9]");                                        // load the boxed error_include_args value
+    emitter.instruction("cbz x0, __rt_unlink_use_path");                        // no formatted arguments: use the filename
+    emitter.instruction("bl __rt_mixed_unbox");                                 // unbox the formatted argument string
+    emitter.instruction("cmp x0, #1");                                          // runtime tag 1 = string
+    emitter.instruction("b.ne __rt_unlink_use_path");                           // a non-string never reaches the warning
+    emitter.instruction("cbz x2, __rt_unlink_use_path");                        // an empty argument list uses the filename
+    emitter.instruction("str x1, [sp, #40]");                                   // save the formatted argument pointer
+    emitter.instruction("str x2, [sp, #48]");                                   // save the formatted argument length
+    emitter.instruction("ldr x1, [sp, #40]");                                   // reload the formatted argument pointer
+    emitter.instruction("ldr x2, [sp, #48]");                                   // reload the formatted argument length
+    emitter.instruction("bl __rt_diag_warning_fragment");                       // append the formatted arguments
+    emitter.instruction("b __rt_unlink_args_done");                             // skip the filename fallback
     emitter.label("__rt_unlink_use_path");
-    emitter.instruction("ldr x1, [sp, #0]");                                        // reload the PHP path pointer
-    emitter.instruction("ldr x2, [sp, #8]");                                        // reload the PHP path length
-    emitter.instruction("bl __rt_diag_warning_fragment");                           // append the filename argument
+    emitter.instruction("ldr x1, [sp, #0]");                                    // reload the PHP path pointer
+    emitter.instruction("ldr x2, [sp, #8]");                                    // reload the PHP path length
+    emitter.instruction("bl __rt_diag_warning_fragment");                       // append the filename argument
     emitter.label("__rt_unlink_args_done");
     abi::emit_symbol_address(emitter, "x1", "_diag_unlink_mid");                    // pass "): "
-    emitter.instruction("mov x2, #3");                                              // pass the separator byte length
-    emitter.instruction("bl __rt_diag_warning_fragment");                           // append the separator
-    emitter.instruction("ldr x1, [sp, #24]");                                       // reload the platform message pointer
-    emitter.instruction("ldr x2, [sp, #32]");                                       // reload the platform message length
-    emitter.instruction("bl __rt_diag_warning_fragment");                           // append the platform message
+    emitter.instruction("mov x2, #3");                                          // pass the separator byte length
+    emitter.instruction("bl __rt_diag_warning_fragment");                       // append the separator
+    emitter.instruction("ldr x1, [sp, #24]");                                   // reload the platform message pointer
+    emitter.instruction("ldr x2, [sp, #32]");                                   // reload the platform message length
+    emitter.instruction("bl __rt_diag_warning_fragment");                       // append the platform message
     abi::emit_symbol_address(emitter, "x1", "_diag_unlink_newline");                // pass the trailing newline
-    emitter.instruction("mov x2, #1");                                              // pass the newline byte length
-    emitter.instruction("bl __rt_diag_warning");                                    // finish and dispatch the failure warning
-    emitter.instruction("mov x0, #0");                                              // return false after the failure warning
-    emitter.instruction("ldp x29, x30, [sp, #64]");                                 // restore frame pointer and return address
-    emitter.instruction("add sp, sp, #80");                                         // deallocate the warning frame
-    emitter.instruction("ret");                                                     // return to caller
+    emitter.instruction("mov x2, #1");                                          // pass the newline byte length
+    emitter.instruction("bl __rt_diag_warning");                                // finish and dispatch the failure warning
+    emitter.instruction("mov x0, #0");                                          // return false after the failure warning
+    emitter.instruction("ldp x29, x30, [sp, #64]");                             // restore frame pointer and return address
+    emitter.instruction("add sp, sp, #80");                                     // deallocate the warning frame
+    emitter.instruction("ret");                                                 // return to caller
 
     // -- success path --
     emitter.label("__rt_unlink_ok");
-    emitter.instruction("mov x0, #1");                                              // report the successful removal
-    emitter.instruction("ldp x29, x30, [sp, #64]");                                 // restore frame pointer and return address
-    emitter.instruction("add sp, sp, #80");                                         // deallocate the warning frame
-    emitter.instruction("ret");                                                     // return to caller
+    emitter.instruction("mov x0, #1");                                          // report the successful removal
+    emitter.instruction("ldp x29, x30, [sp, #64]");                             // restore frame pointer and return address
+    emitter.instruction("add sp, sp, #80");                                     // deallocate the warning frame
+    emitter.instruction("ret");                                                 // return to caller
     // ================================================================
     // __rt_mkdir: create a directory with PHP's default permissions
     // Input:  x1/x2=path
@@ -472,64 +472,64 @@ fn emit_mkdir_ex_linux_x86_64(emitter: &mut Emitter) {
 /// `error_include_args` list when present and the PHP filename otherwise.
 fn emit_unlink_linux_x86_64(emitter: &mut Emitter) {
     let global = crate::names::ir_global_symbol("__elephc_error_args");
-    emitter.instruction("push rbp");                                                // preserve the caller frame pointer while unlink builds the warning
-    emitter.instruction("mov rbp, rsp");                                            // establish a stable frame base for the spilled arguments
-    emitter.instruction("sub rsp, 64");                                             // reserve path, message, and argument spill slots
-    emitter.instruction("mov QWORD PTR [rbp - 8], rax");                            // save the PHP path pointer for the filename fallback
-    emitter.instruction("mov QWORD PTR [rbp - 16], rdx");                           // save the PHP path length for the filename fallback
-    emitter.instruction("call __rt_cstr");                                          // convert the elephc path into a null-terminated C string
-    emitter.instruction("mov rdi, rax");                                            // pass the C path pointer as the libc unlink() argument
-    emitter.instruction("call unlink");                                             // remove the requested file through libc
-    emitter.instruction("test eax, eax");                                           // did libc unlink() report success?
-    emitter.instruction("jz __rt_unlink_ok_x86");                                   // skip the warning when the file was removed
-    emitter.instruction("call __errno_location");                                   // locate the thread-local errno storage
-    emitter.instruction("mov edi, DWORD PTR [rax]");                                // load the failure errno
-    emitter.instruction("call strerror");                                           // resolve the platform message for errno
-    emitter.instruction("mov QWORD PTR [rbp - 32], rax");                           // save the message pointer for the warning fragments
-    emitter.instruction("mov rdi, rax");                                            // pass the message pointer to strlen
-    emitter.instruction("call strlen");                                             // measure the platform message
-    emitter.instruction("mov QWORD PTR [rbp - 40], rax");                           // save the message length for the warning fragments
+    emitter.instruction("push rbp");                                            // preserve the caller frame pointer while unlink builds the warning
+    emitter.instruction("mov rbp, rsp");                                        // establish a stable frame base for the spilled arguments
+    emitter.instruction("sub rsp, 64");                                         // reserve path, message, and argument spill slots
+    emitter.instruction("mov QWORD PTR [rbp - 8], rax");                        // save the PHP path pointer for the filename fallback
+    emitter.instruction("mov QWORD PTR [rbp - 16], rdx");                       // save the PHP path length for the filename fallback
+    emitter.instruction("call __rt_cstr");                                      // convert the elephc path into a null-terminated C string
+    emitter.instruction("mov rdi, rax");                                        // pass the C path pointer as the libc unlink() argument
+    emitter.instruction("call unlink");                                         // remove the requested file through libc
+    emitter.instruction("test eax, eax");                                       // did libc unlink() report success?
+    emitter.instruction("jz __rt_unlink_ok_x86");                               // skip the warning when the file was removed
+    emitter.instruction("call __errno_location");                               // locate the thread-local errno storage
+    emitter.instruction("mov edi, DWORD PTR [rax]");                            // load the failure errno
+    emitter.instruction("call strerror");                                       // resolve the platform message for errno
+    emitter.instruction("mov QWORD PTR [rbp - 32], rax");                       // save the message pointer for the warning fragments
+    emitter.instruction("mov rdi, rax");                                        // pass the message pointer to strlen
+    emitter.instruction("call strlen");                                         // measure the platform message
+    emitter.instruction("mov QWORD PTR [rbp - 40], rax");                       // save the message length for the warning fragments
     abi::emit_symbol_address(emitter, "rdi", "_diag_unlink_prefix");                // pass "Warning: unlink("
-    emitter.instruction("mov esi, 16");                                             // pass the prefix byte length
-    emitter.instruction("call __rt_diag_warning_fragment");                         // start the failure warning
+    emitter.instruction("mov esi, 16");                                         // pass the prefix byte length
+    emitter.instruction("call __rt_diag_warning_fragment");                     // start the failure warning
     abi::emit_load_symbol_to_reg(emitter, "rax", &global, 0);                       // load the boxed error_include_args value
-    emitter.instruction("test rax, rax");                                           // is a formatted argument list available?
-    emitter.instruction("jz __rt_unlink_use_path_x86");                             // no: use the filename
-    emitter.instruction("mov rdi, rax");                                            // pass the boxed cell to the unbox helper
-    emitter.instruction("call __rt_mixed_unbox");                                   // unbox the formatted argument string
-    emitter.instruction("cmp rax, 1");                                              // runtime tag 1 = string
-    emitter.instruction("jne __rt_unlink_use_path_x86");                            // a non-string never reaches the warning
-    emitter.instruction("test rdx, rdx");                                           // does the string carry bytes?
-    emitter.instruction("jz __rt_unlink_use_path_x86");                             // an empty argument list uses the filename
-    emitter.instruction("mov QWORD PTR [rbp - 48], rdi");                           // save the formatted argument pointer
-    emitter.instruction("mov QWORD PTR [rbp - 56], rdx");                           // save the formatted argument length
-    emitter.instruction("mov rdi, QWORD PTR [rbp - 48]");                           // reload the formatted argument pointer
-    emitter.instruction("mov rsi, QWORD PTR [rbp - 56]");                           // reload the formatted argument length
-    emitter.instruction("call __rt_diag_warning_fragment");                         // append the formatted arguments
-    emitter.instruction("jmp __rt_unlink_args_done_x86");                           // skip the filename fallback
+    emitter.instruction("test rax, rax");                                       // is a formatted argument list available?
+    emitter.instruction("jz __rt_unlink_use_path_x86");                         // no: use the filename
+    emitter.instruction("mov rdi, rax");                                        // pass the boxed cell to the unbox helper
+    emitter.instruction("call __rt_mixed_unbox");                               // unbox the formatted argument string
+    emitter.instruction("cmp rax, 1");                                          // runtime tag 1 = string
+    emitter.instruction("jne __rt_unlink_use_path_x86");                        // a non-string never reaches the warning
+    emitter.instruction("test rdx, rdx");                                       // does the string carry bytes?
+    emitter.instruction("jz __rt_unlink_use_path_x86");                         // an empty argument list uses the filename
+    emitter.instruction("mov QWORD PTR [rbp - 48], rdi");                       // save the formatted argument pointer
+    emitter.instruction("mov QWORD PTR [rbp - 56], rdx");                       // save the formatted argument length
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 48]");                       // reload the formatted argument pointer
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 56]");                       // reload the formatted argument length
+    emitter.instruction("call __rt_diag_warning_fragment");                     // append the formatted arguments
+    emitter.instruction("jmp __rt_unlink_args_done_x86");                       // skip the filename fallback
     emitter.label("__rt_unlink_use_path_x86");
-    emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                            // reload the PHP path pointer
-    emitter.instruction("mov rsi, QWORD PTR [rbp - 16]");                           // reload the PHP path length
-    emitter.instruction("call __rt_diag_warning_fragment");                         // append the filename argument
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // reload the PHP path pointer
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 16]");                       // reload the PHP path length
+    emitter.instruction("call __rt_diag_warning_fragment");                     // append the filename argument
     emitter.label("__rt_unlink_args_done_x86");
     abi::emit_symbol_address(emitter, "rdi", "_diag_unlink_mid");                   // pass "): "
-    emitter.instruction("mov esi, 3");                                              // pass the separator byte length
-    emitter.instruction("call __rt_diag_warning_fragment");                         // append the separator
-    emitter.instruction("mov rdi, QWORD PTR [rbp - 32]");                           // reload the platform message pointer
-    emitter.instruction("mov rsi, QWORD PTR [rbp - 40]");                           // reload the platform message length
-    emitter.instruction("call __rt_diag_warning_fragment");                         // append the platform message
+    emitter.instruction("mov esi, 3");                                          // pass the separator byte length
+    emitter.instruction("call __rt_diag_warning_fragment");                     // append the separator
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 32]");                       // reload the platform message pointer
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 40]");                       // reload the platform message length
+    emitter.instruction("call __rt_diag_warning_fragment");                     // append the platform message
     abi::emit_symbol_address(emitter, "rdi", "_diag_unlink_newline");               // pass the trailing newline
-    emitter.instruction("mov esi, 1");                                              // pass the newline byte length
-    emitter.instruction("call __rt_diag_warning");                                  // finish and dispatch the failure warning
-    emitter.instruction("xor eax, eax");                                            // return false after the failure warning
-    emitter.instruction("mov rsp, rbp");                                            // release the warning frame
-    emitter.instruction("pop rbp");                                                 // restore the caller frame pointer
-    emitter.instruction("ret");                                                     // return to caller
+    emitter.instruction("mov esi, 1");                                          // pass the newline byte length
+    emitter.instruction("call __rt_diag_warning");                              // finish and dispatch the failure warning
+    emitter.instruction("xor eax, eax");                                        // return false after the failure warning
+    emitter.instruction("mov rsp, rbp");                                        // release the warning frame
+    emitter.instruction("pop rbp");                                             // restore the caller frame pointer
+    emitter.instruction("ret");                                                 // return to caller
     emitter.label("__rt_unlink_ok_x86");
-    emitter.instruction("mov eax, 1");                                              // report the successful removal
-    emitter.instruction("mov rsp, rbp");                                            // release the warning frame
-    emitter.instruction("pop rbp");                                                 // restore the caller frame pointer
-    emitter.instruction("ret");                                                     // return to caller
+    emitter.instruction("mov eax, 1");                                          // report the successful removal
+    emitter.instruction("mov rsp, rbp");                                        // release the warning frame
+    emitter.instruction("pop rbp");                                             // restore the caller frame pointer
+    emitter.instruction("ret");                                                 // return to caller
 }
 fn emit_single_path_libc_bool_helper(emitter: &mut Emitter, symbol: &str, extra_setup: Option<&str>) {
     emitter.instruction("push rbp");                                            // preserve the caller frame pointer while the helper makes libc calls
