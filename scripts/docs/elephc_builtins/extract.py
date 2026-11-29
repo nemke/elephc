@@ -569,6 +569,11 @@ PRELUDE_SOURCES: dict[str, tuple[str | tuple[str, ...], str, str]] = {
     ),
     # Prelude-provided contracts seeded from the built prelude declarations live in
     # catalog_data.rs; each area maps to the prelude (or preludes) declaring it.
+    "array": (
+        "array_prelude.rs",
+        "array",
+        "crates/elephc-builtin-contract/src/catalog_data.rs",
+    ),
     "image": ("image_prelude.rs", "image", "crates/elephc-builtin-contract/src/catalog_data.rs"),
     "web": (
         ("web_prelude/build.rs", "shared_ini_prelude.rs"),

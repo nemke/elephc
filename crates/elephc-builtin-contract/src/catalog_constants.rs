@@ -534,6 +534,8 @@ pub(crate) static CONSTANTS: &[ConstantContract] = &[
     constant!("SEEK_END", Standard, ConstValue::Int(2)),
     constant!("SEEK_SET", Standard, ConstValue::Int(0)),
     constant!("SID", Session, ConstValue::Str(""), route: Dynamic),
+    constant!("CASE_LOWER", Standard, ConstValue::Int(0)),
+    constant!("CASE_UPPER", Standard, ConstValue::Int(1)),
     constant!("SORT_ASC", Standard, ConstValue::Int(4)),
     constant!("SORT_DESC", Standard, ConstValue::Int(3)),
     constant!("SORT_FLAG_CASE", Standard, ConstValue::Int(8)),

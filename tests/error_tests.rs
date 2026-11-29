@@ -106,6 +106,7 @@ fn check_source_on_compiler_stack(
     let ast = elephc::locale_prelude::inject_if_used(ast, locale_used, host_platform());
     let ast = elephc::core_prelude::inject_if_used(ast, false, false, false, &mut prelude_inventory);
     let ast = elephc::parse_str_prelude::inject_if_used(ast, &[], &mut prelude_inventory);
+    let ast = elephc::array_prelude::inject_if_used(ast, &mut prelude_inventory);
     let ast = elephc::time_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::openssl_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::clamp_prelude::inject_if_used(ast, false, &mut prelude_inventory);
@@ -160,6 +161,7 @@ fn check_source_full(src: &str) -> Result<elephc::types::CheckResult, elephc::er
     let locale_used = elephc::locale_prelude::program_uses_locale(&ast);
     let ast = elephc::locale_prelude::inject_if_used(ast, locale_used, host_platform());
     let ast = elephc::core_prelude::inject_if_used(ast, false, false, false, &mut prelude_inventory);
+    let ast = elephc::array_prelude::inject_if_used(ast, &mut prelude_inventory);
     let ast = elephc::time_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::openssl_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::clamp_prelude::inject_if_used(ast, false, &mut prelude_inventory);

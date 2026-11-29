@@ -60,6 +60,7 @@ pub mod clamp_prelude;
 pub mod php86_declarations;
 /// PHP ext/gmp standard-library prelude injection.
 pub mod gmp_prelude;
+pub mod array_prelude;
 pub mod parse_str_prelude;
 pub mod random_prelude;
 pub mod uri_prelude;

@@ -60,6 +60,10 @@ fn injected_prelude_programs() -> Vec<(&'static str, crate::parser::ast::Program
             "parse_str_prelude",
             crate::parse_str_prelude::parse_str_declarations(&Default::default()),
         ),
+        (
+            "array_prelude",
+            crate::array_prelude::array_change_key_case_declarations(),
+        ),
         ("locale_prelude", crate::locale_prelude::locale_declarations()),
         ("random_prelude", crate::random_prelude::random_declarations()),
         ("tz_prelude", crate::tz_prelude::tz_declarations()),

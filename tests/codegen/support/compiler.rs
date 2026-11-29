@@ -496,6 +496,7 @@ fn try_compile_source_to_asm_with_defines_repr_inner(
         &overrides,
         &mut prelude_inventory,
     );
+    let resolved = elephc::array_prelude::inject_if_used(resolved, &mut prelude_inventory);
     let resolved = if source.contains("ini_get") || source.contains("ini_set") {
         // Mirror `pipeline::compile`: the probe lets an autoloaded class file select the
         // OPcache/INI prelude even when the entry program does not name it.

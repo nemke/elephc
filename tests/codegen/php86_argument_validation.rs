@@ -85,3 +85,34 @@ try { simplexml_load_string("a\0b"); } catch (Throwable $error) { echo get_class
         "ValueError:simplexml_load_string(): Argument #1 ($data) must not contain any null bytes\n"
     );
 }
+
+/// `array_change_key_case()` validates `$case` on the 8.6 profile.
+#[test]
+fn test_array_change_key_case_rejects_invalid_case_php86() {
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try {
+    array_change_key_case(["A" => 1], 5);
+} catch (\Throwable $error) {
+    echo get_class($error), ':', $error->getMessage(), "\n";
+}
+"#,
+        PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "ValueError:array_change_key_case(): Argument #2 ($case) must be either CASE_LOWER or CASE_UPPER\n"
+    );
+}
+
+/// PHP 8.5 treats any non-zero `$case` as `CASE_UPPER`.
+#[test]
+fn test_array_change_key_case_keeps_php85_case_truthiness() {
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+var_dump(array_change_key_case(["A" => 1], 5));
+"#,
+        PhpVersion::Php85,
+    );
+    assert!(out.contains("[\"A\"]=>"), "{out}");
+}

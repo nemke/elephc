@@ -143,7 +143,7 @@ def _check_backend_contracts(
         # functions the tidy prelude declares, plus the full mysqli procedural surface
         # and the remaining PDO, web, image, OPcache, tz, var_export and version
         # functions, `preg_grep`, and the filter surface, all implemented by injected preludes.
-        "prelude": 459,
+        "prelude": 460,
         # Calls rewritten from their enclosing lexical function frame.
         "compiler-transform": 3,
         # The date/calendar procedural families the name resolver rewrites onto the

@@ -650,6 +650,7 @@ fn compile_config(mut config: CliConfig, entry: EntryKind<'_>) {
         &mut prelude_inventory,
     );
     let ast = crate::parse_str_prelude::inject_if_used(ast, &ini_overrides, &mut prelude_inventory);
+    let ast = crate::array_prelude::inject_if_used(ast, &mut prelude_inventory);
     let ast = crate::time_prelude::inject_if_used(ast, autoloaded("time"), &mut prelude_inventory);
     let ast = crate::zip_prelude::inject_if_used(
         ast,
