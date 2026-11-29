@@ -50,6 +50,10 @@ pub(crate) fn publish_tls_function_pointers(emitter: &mut Emitter) {
             "_elephc_tls_attach_fd_server_fn",
         ),
         (
+            "elephc_tls_attach_fd_server_ctx",
+            "_elephc_tls_attach_fd_server_ctx_fn",
+        ),
+        (
             "elephc_tls_connect_client_cert",
             "_elephc_tls_connect_client_cert_fn",
         ),

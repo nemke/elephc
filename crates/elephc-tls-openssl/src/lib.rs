@@ -22,7 +22,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_long, c_void, CStr, CString};
 use std::net::{IpAddr, TcpStream};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -105,7 +105,7 @@ const SSL_SESS_CACHE_CLIENT: c_long = 0x0001;
 /// `SSL_SESS_CACHE_NO_INTERNAL`.
 const SSL_SESS_CACHE_NO_INTERNAL: c_long = 0x0300;
 /// `SSL_SESS_CACHE_SERVER`.
-#[cfg(all(test, elephc_tls_openssl_native))]
+#[allow(dead_code)]
 const SSL_SESS_CACHE_SERVER: c_long = 2;
 /// `TLS1_2_VERSION`.
 #[cfg(all(test, elephc_tls_openssl_native))]
@@ -219,10 +219,6 @@ extern "C" {
         ctx: *mut SSL_CTX,
         callback: Option<unsafe extern "C" fn(*mut SSL, *mut SSL_SESSION) -> c_int>,
     );
-}
-
-#[cfg(all(test, elephc_tls_openssl_native))]
-extern "C" {
     fn TLS_server_method() -> *const SSL_METHOD;
     fn SSL_CTX_set_session_id_context(
         ctx: *mut SSL_CTX,
@@ -230,6 +226,10 @@ extern "C" {
         sid_ctx_len: u32,
     ) -> c_int;
     fn SSL_accept(ssl: *mut SSL) -> c_int;
+}
+
+#[cfg(all(test, elephc_tls_openssl_native))]
+extern "C" {
     fn SSL_CTX_set_max_early_data(ctx: *mut SSL_CTX, max_early_data: u32) -> c_int;
     fn SSL_CTX_set_recv_max_early_data(ctx: *mut SSL_CTX, max_early_data: u32) -> c_int;
     fn SSL_read_early_data(
@@ -1428,21 +1428,172 @@ pub unsafe extern "C" fn elephc_tls_attach_fd(_fd: i32, _host: *const u8, _host_
     -1
 }
 
-/// C ABI: unsupported server fd-attach for this backend.
+/// Creates the server context and accepts one TLS client on `fd`.
 ///
-/// The rustls `elephc-tls` bridge owns the server handshake. A binary that
-/// links the libssl session backend instead gets a fail-closed answer until
-/// the server context and handshake are wired here too.
+/// `sid_ctx` is PHP's `ssl.session_id_context`; OpenSSL caps it at
+/// `SSL_MAX_SID_CTX_LENGTH` (32 bytes), so a longer value fails the attach.
+unsafe fn attach_server_inner(
+    fd: i32,
+    cert: *const u8,
+    cert_len: usize,
+    key: *const u8,
+    key_len: usize,
+    sid_ctx: Option<&[u8]>,
+) -> i64 {
+    init_ssl();
+    clear_error();
+    if fd < 0 || cert.is_null() || cert_len == 0 || key.is_null() || key_len == 0 {
+        record_error("server TLS attach requires a descriptor, certificate, and private key");
+        return -1;
+    }
+    let cert = match std::str::from_utf8(std::slice::from_raw_parts(cert, cert_len)) {
+        Ok(path) => path,
+        Err(_) => {
+            record_error("TLS server certificate path is not UTF-8");
+            return -1;
+        }
+    };
+    let key = match std::str::from_utf8(std::slice::from_raw_parts(key, key_len)) {
+        Ok(path) => path,
+        Err(_) => {
+            record_error("TLS server private key path is not UTF-8");
+            return -1;
+        }
+    };
+    if let Some(sid) = sid_ctx {
+        if sid.len() > 32 {
+            record_error("ssl.session_id_context must be at most 32 bytes");
+            return -1;
+        }
+    }
+    let ctx = SSL_CTX_new(TLS_server_method());
+    if ctx.is_null() {
+        record_ssl_error("Failed to create TLS server context");
+        return -1;
+    }
+    let (Ok(cert), Ok(key)) = (CString::new(cert), CString::new(key)) else {
+        record_error("TLS server certificate or key path contains NUL");
+        SSL_CTX_free(ctx);
+        return -1;
+    };
+    if SSL_CTX_use_certificate_file(ctx, cert.as_ptr(), SSL_FILETYPE_PEM) != 1
+        || SSL_CTX_use_PrivateKey_file(ctx, key.as_ptr(), SSL_FILETYPE_PEM) != 1
+    {
+        record_ssl_error("Failed to load TLS server certificate or key");
+        SSL_CTX_free(ctx);
+        return -1;
+    }
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, None);
+    if let Some(sid) = sid_ctx {
+        if SSL_CTX_set_session_id_context(ctx, sid.as_ptr(), sid.len() as u32) != 1 {
+            record_ssl_error("Failed to set ssl.session_id_context");
+            SSL_CTX_free(ctx);
+            return -1;
+        }
+    }
+    SSL_CTX_ctrl(
+        ctx,
+        SSL_CTRL_SET_SESS_CACHE_MODE,
+        SSL_SESS_CACHE_SERVER,
+        ptr::null_mut(),
+    );
+    let ssl = SSL_new(ctx);
+    if ssl.is_null() {
+        record_ssl_error("Failed to allocate TLS server connection");
+        SSL_CTX_free(ctx);
+        return -1;
+    }
+    let dup_fd = libc::dup(fd);
+    if dup_fd < 0 {
+        record_error(format!(
+            "Failed to duplicate TLS server descriptor: {}",
+            std::io::Error::last_os_error()
+        ));
+        SSL_free(ssl);
+        SSL_CTX_free(ctx);
+        return -1;
+    }
+    if SSL_set_fd(ssl, dup_fd) != 1 {
+        record_ssl_error("Failed to attach the TLS server socket");
+        libc::close(dup_fd);
+        SSL_free(ssl);
+        SSL_CTX_free(ctx);
+        return -1;
+    }
+    let accepted = SSL_accept(ssl);
+    if accepted != 1 {
+        let error = SSL_get_error(ssl, accepted);
+        if error == SSL_ERROR_SYSCALL {
+            record_error(format!(
+                "TLS server handshake failed: {}",
+                std::io::Error::last_os_error()
+            ));
+        } else {
+            record_ssl_error("TLS server handshake failed");
+        }
+        libc::close(dup_fd);
+        SSL_free(ssl);
+        SSL_CTX_free(ctx);
+        return -1;
+    }
+    let stream = TcpStream::from_raw_fd(dup_fd);
+    let early_data_status = SSL_get_early_data_status(ssl);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    lock_handles().insert(
+        id,
+        Entry {
+            ssl: ssl as usize,
+            ctx: ctx as usize,
+            stream,
+            early_data_status: early_data_status as i64,
+        },
+    );
+    id
+}
+
+/// C ABI: attaches a server TLS session to an accepted descriptor.
+///
+/// # Safety
+/// `fd` must refer to an accepted TCP socket owned by the caller; the
+/// certificate/key pointers must reference their declared lengths.
 #[no_mangle]
 pub unsafe extern "C" fn elephc_tls_attach_fd_server(
-    _fd: i32,
-    _cert: *const u8,
-    _cert_len: usize,
-    _key: *const u8,
-    _key_len: usize,
+    fd: i32,
+    cert: *const u8,
+    cert_len: usize,
+    key: *const u8,
+    key_len: usize,
 ) -> i64 {
-    record_error("server-side stream_socket_enable_crypto requires the rustls TLS backend");
-    -1
+    catch_unwind(AssertUnwindSafe(|| {
+        attach_server_inner(fd, cert, cert_len, key, key_len, None)
+    }))
+    .unwrap_or(-1)
+}
+
+/// C ABI: attaches a server TLS session with `ssl.session_id_context`.
+///
+/// # Safety
+/// The certificate, key, and session-id pointers must reference their
+/// declared lengths; `fd` must refer to an accepted TCP socket.
+#[no_mangle]
+pub unsafe extern "C" fn elephc_tls_attach_fd_server_ctx(
+    fd: i32,
+    cert: *const u8,
+    cert_len: usize,
+    key: *const u8,
+    key_len: usize,
+    sid_ctx: *const u8,
+    sid_len: usize,
+) -> i64 {
+    let sid = if sid_ctx.is_null() || sid_len == 0 {
+        None
+    } else {
+        Some(std::slice::from_raw_parts(sid_ctx, sid_len))
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        attach_server_inner(fd, cert, cert_len, key, key_len, sid)
+    }))
+    .unwrap_or(-1)
 }
 
 /// C ABI: unsupported fd-attach with client certificate.

@@ -784,6 +784,24 @@ pub unsafe extern "C" fn elephc_tls_attach_fd_server(
     id
 }
 
+/// Rustls has no OpenSSL `session_id_context`; the libssl backend owns it.
+///
+/// # Safety
+/// The pointers must reference their declared lengths.
+#[no_mangle]
+pub unsafe extern "C" fn elephc_tls_attach_fd_server_ctx(
+    _fd: i32,
+    _cert: *const u8,
+    _cert_len: usize,
+    _key: *const u8,
+    _key_len: usize,
+    _sid_ctx: *const u8,
+    _sid_len: usize,
+) -> i64 {
+    crate::error::record("ssl.session_id_context requires the libssl TLS backend");
+    -1
+}
+
 /// Send a TLS close_notify, drop the underlying socket, and remove the
 /// session from the handle table.
 #[no_mangle]

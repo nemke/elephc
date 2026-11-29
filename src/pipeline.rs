@@ -1534,5 +1534,6 @@ fn program_uses_libssl_tls(program: &[crate::parser::ast::Stmt]) -> bool {
                 || literal.eq_ignore_ascii_case("psk_client_cb")
                 || literal.eq_ignore_ascii_case("psk_server_cb")
                 || literal.eq_ignore_ascii_case("session_new_cb")
+                || literal.eq_ignore_ascii_case("session_id_context")
         })
 }

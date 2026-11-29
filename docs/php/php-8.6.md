@@ -85,7 +85,7 @@ instead of during production.
 
 | Item | Why it is deferred |
 |---|---|
-| OpenSSL server-side TLS session and early-data options | The server handshake itself is delivered: `stream_socket_enable_crypto(..., STREAM_CRYPTO_METHOD_TLS_SERVER)` promotes an accepted socket with `ssl.local_cert`/`ssl.local_pk` on the rustls backend (loopback-tested in `tests/codegen/io/streams.rs`). The OpenSSL-specific `session_get_cb`, `session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`, and `psk_server_cb` options still require a libssl server context and remain unimplemented; client `session_data`, `session_new_cb`, `psk_client_cb`, and `early_data` are delivered. |
+| OpenSSL server-side TLS session and early-data options | The server handshake is delivered: `stream_socket_enable_crypto(..., STREAM_CRYPTO_METHOD_TLS_SERVER)` promotes an accepted socket with `ssl.local_cert`/`ssl.local_pk` on the rustls backend (loopback-tested in `tests/codegen/io/streams.rs`). `ssl.session_id_context` is applied to the libssl server `SSL_CTX` when the program selects the managed `openssl-crypto` backend (loopback-tested). The remaining `session_get_cb`, `session_remove_cb`, `max_early_data`, `early_data_cb`, and `psk_server_cb` options still require the libssl server callback/early-data plumbing and remain unimplemented; client `session_data`, `session_new_cb`, `psk_client_cb`, and `early_data` are delivered. |
 
 ## Known deviations
 

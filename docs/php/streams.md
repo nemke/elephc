@@ -240,8 +240,10 @@ completes on the first encrypted read/write, and subsequent `fread()`/`fwrite()`
 calls route through the same per-fd TLS session as the client path. The server
 path is selected when the crypto method is a compile-time `*_SERVER` constant; a
 run-time method expression keeps the client path. This works on the default
-rustls backend; a program that links the libssl session backend gets a
-fail-closed answer until that backend grows a server handshake.
+rustls backend. Naming `ssl.session_id_context` selects the managed libssl
+server context instead, applies the value to `SSL_CTX_set_session_id_context`,
+and keeps the same per-fd stream routing. OpenSSL limits that context to 32
+bytes; a longer value fails the enable call.
 
 PHP 8.6's `ssl.session_data` resumes a TLS session. Pass an `Openssl\Session`
 object or a PEM session string; the stream-context wrapper exports the object to
@@ -269,11 +271,11 @@ PHP 8.6's `ssl.session_new_cb` receives each new TLS session ticket as an
 `Openssl\Session` object. The libssl bridge exports the `SSL_SESSION` to PEM and
 re-enters compiled PHP through the shared callable adapter; the prelude imports
 the PEM and invokes `callback($stream, $session)`. The callback receives `null`
-instead of the live stream resource. The rustls server handshake is delivered,
-but the OpenSSL-specific server session/early-data options — `session_get_cb`,
-`session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`,
-and `psk_server_cb` — remain unimplemented until the libssl backend owns a
-server context.
+instead of the live stream resource. The rustls server handshake and the libssl
+`ssl.session_id_context` are delivered, but the server session/early-data
+callbacks — `session_get_cb`, `session_remove_cb`, `max_early_data`,
+`early_data_cb`, and `psk_server_cb` — remain unimplemented until the libssl
+server callback and receive hooks are wired.
 
 `ssl.early_data` sends a client 0-RTT payload with `SSL_write_early_data` when
 the resumed session or external PSK advertises early-data support. The

@@ -9410,3 +9410,79 @@ fclose($server);
     client.join().expect("TLS client thread");
     assert_eq!(out, "server-ok\ngot:ping\n");
 }
+
+/// Applies `ssl.session_id_context` through the libssl server context.
+///
+/// Naming the option selects the libssl-backed `elephc-tls-openssl` bridge, so this
+/// exercises the `SSL_accept` server path rather than the rustls fallback. The fixture
+/// skips when the managed `openssl-crypto` package is absent.
+#[test]
+fn test_stream_socket_enable_crypto_tls_server_session_id_context_php86() {
+    if skip_without_openssl_native("test_stream_socket_enable_crypto_tls_server_session_id_context_php86")
+    {
+        return;
+    }
+    use std::io::{Read, Write};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("reserve TLS server port");
+    let port = listener.local_addr().expect("reserved address").port();
+    drop(listener);
+
+    let client = std::thread::spawn(move || {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let config = rustls::ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AcceptAnyServerCert))
+            .with_no_client_auth();
+        let name = rustls::pki_types::ServerName::try_from("elephc-test")
+            .expect("loopback server name");
+        let conn = rustls::ClientConnection::new(Arc::new(config), name)
+            .expect("rustls client connection");
+        let deadline = Instant::now() + Duration::from_secs(180);
+        let tcp = loop {
+            match std::net::TcpStream::connect(("127.0.0.1", port)) {
+                Ok(stream) => break stream,
+                Err(error) if Instant::now() < deadline => {
+                    let _ = error;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => panic!("TLS client connect failed: {error}"),
+            }
+        };
+        let mut tls = rustls::StreamOwned::new(conn, tcp);
+        tls.write_all(b"ping\n").expect("send ping");
+        let mut reply = [0u8; 16];
+        let read = tls.read(&mut reply).expect("read pong");
+        assert_eq!(&reply[..read], b"pong\n");
+    });
+
+    let cert = TEST_HTTPS_CERT_PEM.replace('\n', "\\n");
+    let key = TEST_HTTPS_KEY_PEM.replace('\n', "\\n");
+    let source = r#"<?php
+file_put_contents("cert.pem", "__CERT__");
+file_put_contents("key.pem", "__KEY__");
+$server = stream_socket_server("tcp://127.0.0.1:__PORT__");
+if ($server === false) { echo "bind-fail\n"; exit(1); }
+$context = stream_context_create(["ssl" => [
+    "local_cert" => "cert.pem",
+    "local_pk" => "key.pem",
+    "session_id_context" => "elephc-server",
+]]);
+$client = stream_socket_accept($server, 30);
+if ($client === false) { echo "accept-fail\n"; exit(1); }
+$ok = stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
+echo $ok ? "server-ok\n" : "server-fail\n";
+echo "got:", fread($client, 64);
+fwrite($client, "pong\n");
+fclose($client);
+fclose($server);
+"#
+    .replace("__CERT__", &cert)
+    .replace("__KEY__", &key)
+    .replace("__PORT__", &port.to_string());
+    let out = compile_and_run_with_php_version(&source, elephc::php_version::PhpVersion::Php86);
+    client.join().expect("TLS client thread");
+    assert_eq!(out, "server-ok\ngot:ping\n");
+}

@@ -638,7 +638,8 @@ fn try_compile_source_to_asm_with_defines_repr_inner(
         && (source.contains("session_data")
             || source.contains("psk_client_cb")
             || source.contains("psk_server_cb")
-            || source.contains("session_new_cb"))
+            || source.contains("session_new_cb")
+            || source.contains("session_id_context"))
     {
         check_result
             .required_libraries

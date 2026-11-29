@@ -1376,6 +1376,8 @@ pub(crate) fn emit_runtime_data_fixed(
     // crypto method selects STREAM_CRYPTO_METHOD_TLS_SERVER. The rustls bridge
     // owns the handshake; the libssl session backend fails closed here.
     out.push_str(&comm_directive("_elephc_tls_attach_fd_server_fn", 8, target));
+    // Variant carrying ssl.session_id_context to the libssl server context.
+    out.push_str(&comm_directive("_elephc_tls_attach_fd_server_ctx_fn", 8, target));
     out.push_str(&comm_directive("_elephc_tls_connect_client_cert_fn", 8, target));
     // _elephc_crypto_hash_fn: indirect pointer to elephc_crypto_hash, published
     // only at a hash() call site so the shared runtime __rt_hash can call through
@@ -1594,6 +1596,10 @@ pub(crate) fn emit_runtime_data_fixed(
     // key paths for mutual TLS, consumed by stream_socket_enable_crypto.
     out.push_str(
         ".globl _ssl_local_cert_key_str\n_ssl_local_cert_key_str:\n    .ascii \"local_cert\"\n",
+    );
+    // ssl.session_id_context: the libssl server session-cache identifier.
+    out.push_str(
+        ".globl _ssl_session_id_context_key_str\n_ssl_session_id_context_key_str:\n    .ascii \"session_id_context\"\n",
     );
     out.push_str(
         ".globl _ssl_local_pk_key_str\n_ssl_local_pk_key_str:\n    .ascii \"local_pk\"\n",
