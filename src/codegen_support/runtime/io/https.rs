@@ -259,10 +259,10 @@ pub fn emit_https(emitter: &mut Emitter) {
     emitter.instruction("ldr x2, [sp], #16");                                   // restore port
     emitter.instruction("ldp x0, x1, [sp], #16");                               // restore host_ptr/host_len
     emitter.instruction("cbz x9, __rt_https_open_fail");                        // missing elephc-tls runtime means HTTPS open fails closed
-    emitter.instruction("str x9, [sp, #40]");                                  // preserve the selected connect target across early loads
+    emitter.instruction("str x9, [sp, #40]");                                   // preserve the selected connect target across early loads
     abi::emit_load_symbol_to_reg(emitter, "x5", "_https_early_data_ptr", 0);    // early-data pointer (session variants)
     abi::emit_load_symbol_to_reg(emitter, "x6", "_https_early_data_len", 0);    // early-data length (session variants)
-    emitter.instruction("ldr x9, [sp, #40]");                                  // restore the connect target (the loads used x9 as scratch)
+    emitter.instruction("ldr x9, [sp, #40]");                                   // restore the connect target (the loads used x9 as scratch)
     emitter.instruction("blr x9");                                              // open the TLS session, x0 = handle
     emitter.instruction("cmp x0, #0");                                          // did the TLS handshake fail?
     emitter.instruction("b.lt __rt_https_open_fail");                           // negative handle means TLS connect failed

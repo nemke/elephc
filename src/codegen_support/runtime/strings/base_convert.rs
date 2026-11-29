@@ -77,7 +77,7 @@ pub fn emit_base_convert(emitter: &mut Emitter) {
         // before rendering. The wrapper tail-jumps into the shared dispatcher, which
         // preserves `x0`/`x1`/`d0`, so the widened result survives unchanged.
         emitter.instruction("cbz x0, __rt_base_convert_parse_exact");           // exact integer parses are silent
-        emitter.instruction("bl __rt_base_conversion_imprecise_notice");         // report PHP 8.6's precision loss for the widening parse
+        emitter.instruction("bl __rt_base_conversion_imprecise_notice");        // report PHP 8.6's precision loss for the widening parse
         emitter.label("__rt_base_convert_parse_exact");
     }
     emitter.instruction("cbnz x0, __rt_base_convert_float");                    // a widened parse result renders through php-src's lossy float loop
@@ -203,7 +203,7 @@ fn emit_base_convert_linux_x86_64(emitter: &mut Emitter) {
     if crate::codegen_support::compile_php_version() >= crate::php_version::PhpVersion::Php86 {
         // `rax` carries the widened marker; the dispatcher preserves it and the float value.
         emitter.instruction("test rax, rax");                                   // did the parse widen the value to a float?
-        emitter.instruction("jz __rt_base_convert_parse_exact_linux_x86_64");  // exact integer parses are silent
+        emitter.instruction("jz __rt_base_convert_parse_exact_linux_x86_64");   // exact integer parses are silent
         emitter.instruction("call __rt_base_conversion_imprecise_notice");      // report PHP 8.6's precision loss for the widening parse
         emitter.label("__rt_base_convert_parse_exact_linux_x86_64");
     }

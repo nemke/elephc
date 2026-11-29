@@ -188,7 +188,7 @@ fn emit_opendir_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("ret");                                                 // return the directory descriptor
 
     emitter.label("__rt_opendir_untrackable_x86");
-    emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                         // reload the untrackable DIR*
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // reload the untrackable DIR*
     emitter.bl_c("closedir");                                                   // release the directory stream
     emitter.instruction("mov rax, -1");                                         // report the unsupported descriptor as an opendir failure
     emitter.instruction("add rsp, 16");                                         // release the frame
