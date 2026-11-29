@@ -236,3 +236,100 @@ echo stream_get_contents($fp), "\n";
     );
     assert_eq!(out, "NOP\n");
 }
+
+/// `file_get_contents()` composes literal `php://filter` chains and closes the resource.
+#[test]
+fn test_php_filter_file_get_contents_pipe_chain_php86() {
+    let out = run86(
+        r#"<?php
+$out = file_get_contents('php://filter/read=string.toupper|string.rot13/resource=data://text/plain,hello');
+echo $out === false ? "false" : $out, "\n";
+file_put_contents('filter-target.txt', 'hello');
+$out = file_get_contents('php://filter/read=string.toupper/resource=filter-target.txt');
+echo $out === false ? "false" : $out, "\n";
+"#,
+    );
+    assert_eq!(out, "URYYB\nHELLO\n");
+}
+
+/// The default `file_get_contents()` filter limit rejects seventeen filters.
+#[test]
+fn test_php_filter_file_get_contents_limit_php86() {
+    let path = format!(
+        "php://filter/read={}/resource=data://text/plain,seventeen",
+        toupper_chain(17)
+    );
+    let out = compile_and_run_capture_with_php_version(
+        &format!(
+            r#"<?php
+$out = file_get_contents('{path}');
+echo $out === false ? "false" : $out, "\n";
+"#,
+        ),
+        PhpVersion::Php86,
+    );
+    assert_eq!(out.stdout, "false\n");
+    assert!(
+        out.stderr.contains("too many filters"),
+        "missing too-many-filters warning: {}",
+        out.stderr
+    );
+}
+
+/// A context limit applies to `file_get_contents()`, and `$offset`/`$length` trim the result.
+#[test]
+fn test_php_filter_file_get_contents_context_and_range_php86() {
+    let nineteen = format!(
+        "php://filter/read={}/resource=data://text/plain,nineteen",
+        toupper_chain(19)
+    );
+    let out = run86(&format!(
+        r#"<?php
+$ctx = stream_context_create(['filter' => ['max_filter_count' => 20]]);
+$out = file_get_contents('{nineteen}', false, $ctx);
+echo $out === false ? "false" : $out, "\n";
+$out = file_get_contents('php://filter/read=string.toupper|string.rot13/resource=data://text/plain,hello', false, null, 1, 3);
+echo $out === false ? "false" : $out, "\n";
+"#,
+    ));
+    assert_eq!(out, "NINETEEN\nRYY\n");
+}
+
+/// An unknown filter warns and leaves the `file_get_contents()` stream usable.
+#[test]
+fn test_php_filter_file_get_contents_unknown_filter_warns_php86() {
+    let out = compile_and_run_capture_with_php_version(
+        r#"<?php
+$out = file_get_contents('php://filter/read=nope.filter/resource=data://text/plain,hello');
+echo $out === false ? "false" : $out, "\n";
+"#,
+        PhpVersion::Php86,
+    );
+    assert_eq!(out.stdout, "hello\n");
+    assert!(
+        out.stderr.contains("Unable to create filter (nope.filter)"),
+        "missing unknown-filter warning: {}",
+        out.stderr
+    );
+}
+
+/// The `filter.max_filter_count` limit is PHP 8.6-only; 8.5 keeps accepting long chains.
+#[test]
+fn test_php_filter_url_chain_limit_is_php86_only() {
+    let path = format!(
+        "php://filter/read={}/resource=data://text/plain,seventeen",
+        toupper_chain(17)
+    );
+    let out = compile_and_run_with_php_version(
+        &format!(
+            r#"<?php
+$out = file_get_contents('{path}');
+echo $out === false ? "false" : $out, "\n";
+$fp = fopen('{path}', 'r');
+echo $fp === false ? "false" : stream_get_contents($fp), "\n";
+"#,
+        ),
+        PhpVersion::Php85,
+    );
+    assert_eq!(out, "SEVENTEEN\nSEVENTEEN\n");
+}

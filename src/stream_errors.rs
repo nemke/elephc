@@ -70,6 +70,25 @@ fn is_literal_scheme_call(args: &[Expr]) -> bool {
     )
 }
 
+/// Reports whether the call's first argument is a literal `php://filter/` path.
+///
+/// `file_get_contents()` needs the builtin's dedicated filter-chain lowering;
+/// behind the error-aware wrapper the path is opaque at runtime and the open fails.
+fn is_literal_php_filter_call(args: &[Expr]) -> bool {
+    let value = match args.first() {
+        Some(Expr {
+            kind: ExprKind::NamedArg { name, value },
+            ..
+        }) if name == "filename" => value.as_ref(),
+        Some(expr) => expr,
+        None => return false,
+    };
+    matches!(
+        &value.kind,
+        ExprKind::StringLiteral(text) if text.starts_with("php://filter/")
+    )
+}
+
 /// Which wrapper functions the injected prelude declared.
 #[derive(Clone, Copy, Default)]
 struct Wrappers {
@@ -142,7 +161,11 @@ impl Pass for Rewriter {
             }
             "fread" if self.wrappers.fread => Some("__elephc_fread"),
             "fwrite" if self.wrappers.fwrite => Some("__elephc_fwrite"),
-            "file_get_contents" if self.wrappers.file_get_contents => {
+            // A literal `php://filter/...` path needs the builtin's dedicated
+            // chain lowering; the wrapper receives it as an opaque runtime string.
+            "file_get_contents"
+                if self.wrappers.file_get_contents && !is_literal_php_filter_call(&args) =>
+            {
                 Some("__elephc_file_get_contents")
             }
             "stream_copy_to_stream" if self.wrappers.stream_copy_to_stream => {

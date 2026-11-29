@@ -104,6 +104,23 @@ pub(super) fn emit_literal_fopen_result(
     path: &str,
 ) -> Result<()> {
     let mode = expect_operand(inst, 1)?;
+    emit_literal_open_result(ctx, path, Some(mode))
+}
+
+/// Emits a read-only literal open used by `file_get_contents()` filter chains.
+pub(super) fn emit_literal_fopen_read_result(
+    ctx: &mut FunctionContext<'_>,
+    path: &str,
+) -> Result<()> {
+    emit_literal_open_result(ctx, path, None)
+}
+
+/// Emits the boxed open result for a literal path and an optional mode operand.
+fn emit_literal_open_result(
+    ctx: &mut FunctionContext<'_>,
+    path: &str,
+    mode: Option<ValueId>,
+) -> Result<()> {
     if let Some(fd) = php_standard_stream_fd(path).or_else(|| php_fd_stream(path)) {
         emit_owned_descriptor(ctx, fd);
         box_stream_fd_or_false_result(ctx, "fopen");
@@ -121,8 +138,10 @@ pub(super) fn emit_literal_fopen_result(
         return emit_literal_ftp_fopen_result(ctx, path);
     }
     if path.starts_with("phar://") {
-        if literal_fopen_mode_is_write(ctx, mode)? {
-            return emit_literal_phar_fopen_write_result(ctx, path);
+        if let Some(mode) = mode {
+            if literal_fopen_mode_is_write(ctx, mode)? {
+                return emit_literal_phar_fopen_write_result(ctx, path);
+            }
         }
         return emit_literal_phar_fopen_read_result(ctx, path);
     }
@@ -132,11 +151,14 @@ pub(super) fn emit_literal_fopen_result(
     emit_runtime_fopen_literal_result(ctx, path, mode)
 }
 
-/// Emits a runtime `fopen()` call for a literal path and the caller's mode operand.
+/// Emits a runtime `fopen()` call for a literal path and an optional mode operand.
+///
+/// A missing mode selects the read-only `"r"` spelling used by
+/// `file_get_contents()`'s filter-resource open.
 pub(super) fn emit_runtime_fopen_literal_result(
     ctx: &mut FunctionContext<'_>,
     path: &str,
-    mode: ValueId,
+    mode: Option<ValueId>,
 ) -> Result<()> {
     let (path_label, path_len) = ctx.data.add_string(path.as_bytes());
     match ctx.emitter.target.arch {
@@ -144,18 +166,30 @@ pub(super) fn emit_runtime_fopen_literal_result(
             abi::emit_symbol_address(ctx.emitter, "x1", &path_label);
             ctx.emitter.instruction(&format!("mov x2, #{}", path_len));         // pass the literal fopen path byte length
             abi::emit_push_reg_pair(ctx.emitter, "x1", "x2");
-            load_string_to_result(ctx, mode, "fopen mode")?;
-            ctx.emitter.instruction("mov x3, x1");                              // pass the fopen mode pointer with the literal path
-            ctx.emitter.instruction("mov x4, x2");                              // pass the fopen mode length with the literal path
+            if let Some(mode) = mode {
+                load_string_to_result(ctx, mode, "fopen mode")?;
+                ctx.emitter.instruction("mov x3, x1");                          // pass the fopen mode pointer with the literal path
+                ctx.emitter.instruction("mov x4, x2");                          // pass the fopen mode length with the literal path
+            } else {
+                let (mode_label, mode_len) = ctx.data.add_string(b"r");
+                abi::emit_symbol_address(ctx.emitter, "x3", &mode_label);
+                ctx.emitter.instruction(&format!("mov x4, #{}", mode_len));     // pass the read-only mode length
+            }
             abi::emit_pop_reg_pair(ctx.emitter, "x1", "x2");
         }
         Arch::X86_64 => {
             abi::emit_symbol_address(ctx.emitter, "rax", &path_label);
             ctx.emitter.instruction(&format!("mov rdx, {}", path_len));         // pass the literal fopen path byte length
             abi::emit_push_reg_pair(ctx.emitter, "rax", "rdx");
-            load_string_to_result(ctx, mode, "fopen mode")?;
-            ctx.emitter.instruction("mov rdi, rax");                            // pass the fopen mode pointer with the literal path
-            ctx.emitter.instruction("mov rsi, rdx");                            // pass the fopen mode length with the literal path
+            if let Some(mode) = mode {
+                load_string_to_result(ctx, mode, "fopen mode")?;
+                ctx.emitter.instruction("mov rdi, rax");                        // pass the fopen mode pointer with the literal path
+                ctx.emitter.instruction("mov rsi, rdx");                        // pass the fopen mode length with the literal path
+            } else {
+                let (mode_label, mode_len) = ctx.data.add_string(b"r");
+                abi::emit_symbol_address(ctx.emitter, "rdi", &mode_label);
+                ctx.emitter.instruction(&format!("mov rsi, {}", mode_len));     // pass the read-only mode length
+            }
             abi::emit_pop_reg_pair(ctx.emitter, "rax", "rdx");
         }
     }
