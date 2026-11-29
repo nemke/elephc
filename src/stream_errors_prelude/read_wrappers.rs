@@ -18,7 +18,8 @@
 use crate::parser::ast::{BinOp, Expr, Program, Stmt, TypeExpr};
 use crate::synthetic_class::{
     e_array, e_assign, e_binop, e_bool, e_call, e_class_const, e_concat, e_concat_all, e_const, e_int,
-    e_index, e_instance_of, e_method_call, e_new, e_not, e_null, e_null_coalesce, e_post_inc, e_prop, e_static_prop,
+    e_index, e_instance_of, e_method_call, e_new, e_not, e_null, e_null_coalesce, e_post_inc, e_prop,
+    e_static_prop, e_ternary,
     e_spread, e_str, e_var, function, s_array_push, s_assign, s_expr, s_foreach, s_global, s_if, s_return,
     s_return_void, s_static_prop_array_assign, s_static_prop_assign, s_throw, s_while, t_class, t_mixed, t_nullable,
 };
@@ -1116,6 +1117,13 @@ fn stream_copy_to_stream_wrapper() -> Stmt {
                 "entry",
                 vec![s_array_push("errors", e_var("entry"))],
             ),
+            s_assign(
+                "args",
+                e_call(
+                    "__elephc_error_args_format",
+                    vec![e_spread(e_call("func_get_args", vec![]))],
+                ),
+            ),
             s_if(
                 e_binop(
                     e_call("count", vec![e_var("errors")]),
@@ -1126,7 +1134,14 @@ fn stream_copy_to_stream_wrapper() -> Stmt {
                     "__elephc_stream_apply_errors",
                     vec![
                         e_var("errors"),
-                        e_str("stream_copy_to_stream(): "),
+                        e_ternary(
+                            e_binop(e_var("args"), BinOp::StrictEq, e_str("")),
+                            e_str("stream_copy_to_stream(): "),
+                            e_concat(
+                                e_concat(e_str("stream_copy_to_stream("), e_var("args")),
+                                e_str("): "),
+                            ),
+                        ),
                         e_var("context"),
                     ],
                 ))],
