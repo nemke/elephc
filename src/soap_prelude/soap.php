@@ -173,6 +173,8 @@ class SoapClient
     private array $__cookies = [];
     private array $__wsdlFunctions = [];
     private array $__wsdlTypes = [];
+    private array $__wsdl = [];
+    private array $__classmap = [];
     private bool $__hasWsdl = false;
     private mixed $__headers = null;
 
@@ -207,6 +209,9 @@ class SoapClient
             }
             $this->__keepHeaders[] = \strtolower($header);
         }
+        if (\array_key_exists("classmap", $options)) {
+            $this->__classmap = __elephc_soap_validate_classmap("SoapClient", $options["classmap"]);
+        }
         if ($wsdl !== null && $wsdl !== "") {
             $headers = __elephc_soap_headers_from_context($options["stream_context"] ?? null);
             if ($this->__login !== "") {
@@ -216,6 +221,13 @@ class SoapClient
             $scan = __elephc_soap_fetch_wsdl($wsdl, $headers, $this->__keepHeaders, $wsdl, $this->__timeout, 0);
             $this->__hasWsdl = true;
             $metadata = __elephc_soap_wsdl_metadata((string) ($scan["xml"] ?? ""));
+            $this->__wsdl = $metadata;
+            if (!\array_key_exists("use", $options) && isset($metadata["use"])) {
+                $this->__use = (string) $metadata["use"] === "literal" ? SOAP_LITERAL : SOAP_ENCODED;
+            }
+            if (!\array_key_exists("style", $options) && isset($metadata["style"])) {
+                $this->__style = (string) $metadata["style"] === "rpc" ? SOAP_RPC : SOAP_DOCUMENT;
+            }
             $this->__wsdlFunctions = $metadata["functions"];
             $this->__wsdlTypes = $metadata["types"];
             if ($this->__location === "") {
@@ -282,7 +294,73 @@ class SoapClient
         if ($response === null) {
             return null;
         }
+        if ($this->__hasWsdl) {
+            return $this->__decodeWsdlResponse($response, $function);
+        }
         return __elephc_soap_response($response, $this->__version);
+    }
+
+    private function __decodeWsdlResponse(string $xml, string $function): mixed
+    {
+        $root = __elephc_soap_element($xml, 0);
+        if ($root[0] === "" || !\is_array($root[1]) || !\array_key_exists("Body", $root[1])) {
+            throw new \SoapFault("Client", "SOAP response has no Body");
+        }
+        $body = $root[1]["Body"];
+        if (!\is_array($body)) {
+            throw new \SoapFault("Client", "SOAP response Body is empty");
+        }
+        $first = null;
+        foreach ($body as $name => $value) {
+            if ((string) $name === "__text") {
+                continue;
+            }
+            $first = [(string) $name, $value];
+            break;
+        }
+        if ($first === null) {
+            throw new \SoapFault("Client", "SOAP response Body is empty");
+        }
+        if ($first[0] === "Fault") {
+            return __elephc_soap_response($xml, $this->__version);
+        }
+        if (!\is_array($first[1])) {
+            return $first[1];
+        }
+        $operation = __elephc_soap_wsdl_operation($this->__wsdl, $function);
+        if (!\is_array($operation)) {
+            return __elephc_soap_response($xml, $this->__version);
+        }
+        $output = $operation["output"] ?? [];
+        $elements = (array) ($this->__wsdl["elements"] ?? []);
+        $element = "";
+        $part_types = [];
+        foreach ($output as $part) {
+            $part_name = (string) ($part["name"] ?? "");
+            $part_type = (string) ($part["type"] ?? "");
+            $part_kind = (string) ($part["kind"] ?? "");
+            if ($part_name !== "") {
+                $part_types[$part_name] = $part_type;
+            }
+            if ($element === "" && $part_kind === "E") {
+                $element = $part_type;
+            }
+        }
+        if ($element === "") {
+            $element = $function . "Response";
+        }
+        $fields = __elephc_soap_wsdl_fields((string) ($elements[$element] ?? ""));
+        $wrapper = new \stdClass();
+        foreach ($first[1] as $child_name => $child_value) {
+            if ((string) $child_name === "__text") {
+                continue;
+            }
+            $field_type = (string) ($fields[(string) $child_name] ?? ($part_types[(string) $child_name] ?? ""));
+            $wrapper->{(string) $child_name} = $field_type === ""
+                ? $child_value
+                : __elephc_soap_hydrate($child_value, $field_type, $this->__classmap, $elements);
+        }
+        return $wrapper;
     }
 
     public function __call(string $name, array $arguments)
@@ -422,12 +500,16 @@ class SoapServer
     private int $__persistence = SOAP_PERSISTENCE_REQUEST;
     private bool $__hasWsdl = false;
     private array $__wsdl = [];
+    private array $__classmap = [];
 
     public function __construct(?string $wsdl, array $options = [])
     {
         $this->__uri = (string) ($options["uri"] ?? "");
         if (isset($options["soap_version"])) {
             $this->__version = (int) $options["soap_version"] === SOAP_1_2 ? SOAP_1_2 : SOAP_1_1;
+        }
+        if (\array_key_exists("classmap", $options)) {
+            $this->__classmap = __elephc_soap_validate_classmap("SoapServer", $options["classmap"]);
         }
         if ($wsdl !== null && $wsdl !== "") {
             $xml = @\file_get_contents($wsdl);
@@ -549,7 +631,7 @@ class SoapServer
                 $this->__emitFault(new \SoapFault("Server", "Function '" . $name . "' doesn't exist"));
                 return;
             }
-            $arguments = __elephc_soap_wsdl_arguments($this->__wsdl, (array) $operationInfo, $name, $params);
+            $arguments = __elephc_soap_wsdl_arguments($this->__wsdl, (array) $operationInfo, $name, $params, $this->__classmap);
         }
         try {
             $result = null;
@@ -650,7 +732,6 @@ class SoapServer
         $style = (string) ($operation["style"] ?? "document");
         $output = $operation["output"] ?? [];
         $soap12 = $this->__version === SOAP_1_2;
-        $envPrefix = $soap12 ? "env" : "SOAP-ENV";
         $props = null;
         if (\is_array($result)) {
             $props = $result;
@@ -669,7 +750,7 @@ class SoapServer
             $fields = __elephc_soap_wsdl_fields((string) ($this->__wsdl["elements"][$element] ?? ""));
             if ($props !== null) {
                 if ($fields !== []) {
-                    foreach ($fields as $fieldName => $fieldType) {
+                    foreach (\array_keys($fields) as $fieldName) {
                         if (!\array_key_exists($fieldName, $props)) {
                             throw new \SoapFault("Server", "SOAP-ERROR: Encoding: object has no '" . $fieldName . "' property");
                         }
@@ -1523,7 +1604,64 @@ function __elephc_soap_wsdl_operation(array $wsdl, string $name): mixed
     return $fallback;
 }
 
-function __elephc_soap_wsdl_arguments(array $wsdl, array $operation, string $name, array $params): array
+function __elephc_soap_validate_classmap(string $owner, mixed $classmap): array
+{
+    if (!\is_array($classmap)) {
+        if (__ELEPHC_SOAP_PHP86__) {
+            throw new \TypeError(
+                $owner . "::__construct(): Argument #2 (\$options) \"classmap\" option must be of type array, "
+                    . \get_debug_type($classmap) . " given"
+            );
+        }
+        return [];
+    }
+    if (__ELEPHC_SOAP_PHP86__) {
+        foreach (\array_keys($classmap) as $key) {
+            if (!\is_string($key)) {
+                throw new \ValueError(
+                    $owner . "::__construct(): Argument #2 (\$options) \"classmap\" option must be an associative array"
+                );
+            }
+        }
+    }
+    return (array) $classmap;
+}
+
+function __elephc_soap_hydrate(mixed $value, string $type, array $classmap, array $elements): mixed
+{
+    if (!\is_array($value)) {
+        return $value;
+    }
+    $fields = __elephc_soap_wsdl_fields((string) ($elements[$type] ?? ""));
+    $hydrated = [];
+    foreach ($value as $key => $child) {
+        if ((string) $key === "__text") {
+            continue;
+        }
+        $field_type = (string) ($fields[(string) $key] ?? "");
+        $hydrated[(string) $key] = $field_type === ""
+            ? $child
+            : __elephc_soap_hydrate($child, $field_type, $classmap, $elements);
+    }
+    $class = (string) ($classmap[$type] ?? "");
+    if ($class !== "") {
+        $object = new $class();
+        foreach ($hydrated as $key => $child) {
+            $object->{(string) $key} = $child;
+        }
+        return $object;
+    }
+    if ($fields !== []) {
+        $object = new \stdClass();
+        foreach ($hydrated as $key => $child) {
+            $object->{(string) $key} = $child;
+        }
+        return $object;
+    }
+    return $hydrated;
+}
+
+function __elephc_soap_wsdl_arguments(array $wsdl, array $operation, string $name, array $params, array $classmap = []): array
 {
     $parts = $operation["input"] ?? [];
     if (($operation["style"] ?? "document") === "document") {
@@ -1537,22 +1675,35 @@ function __elephc_soap_wsdl_arguments(array $wsdl, array $operation, string $nam
         if ($element === "") {
             $element = $name;
         }
-        $fields = __elephc_soap_wsdl_fields((string) ($wsdl["elements"][$element] ?? ""));
+        $elements = (array) ($wsdl["elements"] ?? []);
+        $fields = __elephc_soap_wsdl_fields((string) ($elements[$element] ?? ""));
         $wrapper = new \stdClass();
         foreach ($params as $childName => $childValue) {
             $childType = (string) ($fields[(string) $childName] ?? "");
-            $wrapper->{(string) $childName} = $childType === ""
-                ? $childValue
-                : __elephc_soap_coerce($childType, $childValue);
+            if ($childType === "") {
+                $wrapper->{(string) $childName} = $childValue;
+                continue;
+            }
+            $wrapper->{(string) $childName} = __elephc_soap_hydrate(
+                __elephc_soap_coerce($childType, $childValue),
+                $childType,
+                $classmap,
+                $elements
+            );
         }
         return [$wrapper];
     }
+    $elements = (array) ($wsdl["elements"] ?? []);
     $arguments = [];
     foreach ($parts as $part) {
         $partName = (string) $part["name"];
         $value = \array_key_exists($partName, $params) ? $params[$partName] : null;
+        $partType = (string) ($part["type"] ?? "");
         if (($part["kind"] ?? "") === "T") {
-            $value = __elephc_soap_coerce((string) $part["type"], $value);
+            $value = __elephc_soap_coerce($partType, $value);
+        }
+        if (($part["kind"] ?? "") === "T" || ($part["kind"] ?? "") === "E") {
+            $value = __elephc_soap_hydrate($value, $partType, $classmap, $elements);
         }
         $arguments[] = $value;
     }

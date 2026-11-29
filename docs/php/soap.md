@@ -47,6 +47,18 @@ $client = new SoapClient("https://example.test/service.wsdl", [
 $result = $client->__soapCall("Add", [["a" => 2, "b" => 3]]);
 ```
 
+## Class maps
+
+`SoapClient` and `SoapServer` accept a string-keyed `classmap` option. In WSDL mode,
+a complex value whose WSDL type is mapped is hydrated into the mapped class, both for
+response fields on the client and request fields on the server. A document/literal
+response is returned as a `stdClass` wrapper whose fields are hydrated, matching PHP;
+WSDL-less calls keep returning the `result`/`return` value. The client also defaults
+its `style`/`use` to the WSDL binding values when the corresponding options are not
+passed. PHP 8.6 rejects a non-array `classmap` with `TypeError` and any integer key
+with `ValueError`, even when `exceptions` is disabled; earlier profiles ignore a
+non-array and accept integer keys.
+
 ## WSDL-described server
 
 Under PHP 8.6, WSDL/schema loading validates `minOccurs`/`maxOccurs` and integer

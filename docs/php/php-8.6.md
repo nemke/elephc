@@ -82,8 +82,9 @@ instead of during production.
 
 | Item | Why it is deferred |
 |---|---|
+| SOAP `classmap` | `SoapClient` and `SoapServer` accept a string-keyed `classmap`. In WSDL mode, complex response fields and request fields whose WSDL type is mapped hydrate into the mapped class, and document/literal responses are returned as a `stdClass` wrapper with hydrated fields. PHP 8.6 rejects a non-array `classmap` with `TypeError` and any integer key with `ValueError` (also when `exceptions` is disabled); earlier profiles ignore a non-array and accept integer keys. Covered by `tests/codegen/soap.rs` and `tests/codegen/php86_argument_validation.rs`. |
 | WSDL schema integer validation | PHP 8.6 rejects out-of-range `minOccurs`/`maxOccurs` and integer restriction facets (`minInclusive`, `maxInclusive`, `totalDigits`, `length`, …) with `SOAP-ERROR: Parsing Schema: <name> value is out of range`; negative occurrences are rejected too, while earlier profiles skip the check. Covered by `tests/codegen/soap.rs`. |
-| SOAP `classmap`, `SplObjectStorage::getHash()` mutation guard | The SOAP `classmap` option is absent, and a user `SplObjectStorage::getHash()` override is not yet guarded against mutating the storage. |
+| `SplObjectStorage::getHash()` mutation guard | A user `SplObjectStorage::getHash()` override is not yet guarded against mutating the storage. |
 | OpenSSL server-side TLS session and early-data options | `session_get_cb`, `session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`, and `psk_server_cb` are server-stream or server-early-data options. elephc's TLS stream backend is client-only, so they remain unimplemented; client `session_data`, `session_new_cb`, `psk_client_cb`, and `early_data` are delivered. |
 
 ## Known deviations

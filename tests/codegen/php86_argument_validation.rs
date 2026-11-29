@@ -116,3 +116,42 @@ var_dump(array_change_key_case(["A" => 1], 5));
     );
     assert!(out.contains("[\"A\"]=>"), "{out}");
 }
+
+/// PHP 8.6 validates the SOAP `classmap` option on clients and servers.
+#[test]
+fn test_soap_classmap_validation_php86() {
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try {
+    new SoapClient(null, ["location" => "http://127.0.0.1:1/soap", "uri" => "urn:x", "classmap" => "bad"]);
+} catch (\Throwable $error) {
+    echo get_class($error), ':', $error->getMessage(), "\n";
+}
+try {
+    new SoapClient(null, ["location" => "http://127.0.0.1:1/soap", "uri" => "urn:x", "classmap" => ["Person" => "P", 0 => "Q"]]);
+} catch (\Throwable $error) {
+    echo get_class($error), ':', $error->getMessage(), "\n";
+}
+try {
+    new SoapServer(null, ["classmap" => ["Person" => "P", 0 => "Q"]]);
+} catch (\Throwable $error) {
+    echo get_class($error), ':', $error->getMessage(), "\n";
+}
+"#,
+        PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "TypeError:SoapClient::__construct(): Argument #2 ($options) \"classmap\" option must be of type array, string given\n\
+         ValueError:SoapClient::__construct(): Argument #2 ($options) \"classmap\" option must be an associative array\n\
+         ValueError:SoapServer::__construct(): Argument #2 ($options) \"classmap\" option must be an associative array\n"
+    );
+    let out85 = compile_and_run_with_php_version(
+        r#"<?php
+$client = new SoapClient(null, ["location" => "http://127.0.0.1:1/soap", "uri" => "urn:x", "classmap" => "bad"]);
+echo "ok\n";
+"#,
+        PhpVersion::Php85,
+    );
+    assert_eq!(out85, "ok\n");
+}

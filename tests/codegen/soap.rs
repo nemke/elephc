@@ -739,3 +739,83 @@ fn test_soap_wsdl_rejects_out_of_range_integer_facet_php86() {
         "{out86}"
     );
 }
+
+/// WSDL with one `Person` complex type and an `EchoPerson` operation.
+const PERSON_WSDL: &str = r#"<?xml version="1.0"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:tns="urn:person" targetNamespace="urn:person">
+  <types><xsd:schema targetNamespace="urn:person" elementFormDefault="qualified">
+    <xsd:complexType name="Person"><xsd:sequence>
+      <xsd:element name="name" type="xsd:string"/>
+      <xsd:element name="age" type="xsd:int"/>
+    </xsd:sequence></xsd:complexType>
+    <xsd:element name="EchoPerson"><xsd:complexType><xsd:sequence><xsd:element name="person" type="tns:Person"/></xsd:sequence></xsd:complexType></xsd:element>
+    <xsd:element name="EchoPersonResponse"><xsd:complexType><xsd:sequence><xsd:element name="person" type="tns:Person"/></xsd:sequence></xsd:complexType></xsd:element>
+  </xsd:schema></types>
+  <message name="EchoPersonInput"><part name="parameters" element="tns:EchoPerson"/></message>
+  <message name="EchoPersonOutput"><part name="parameters" element="tns:EchoPersonResponse"/></message>
+  <portType name="P"><operation name="EchoPerson"><input message="tns:EchoPersonInput"/><output message="tns:EchoPersonOutput"/></operation></portType>
+  <binding name="B" type="tns:P"><soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/><operation name="EchoPerson"><soap:operation soapAction="urn:person#EchoPerson"/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output></operation></binding>
+  <service name="S"><port name="Port" binding="tns:B"><soap:address location="http://127.0.0.1:1/soap"/></port></service>
+</definitions>"#;
+
+/// WSDL mode hydrates a classmapped complex response field into the mapped class.
+#[test]
+fn test_soap_client_wsdl_classmap_hydrates_response() {
+    let listener = TcpListener::bind(("0.0.0.0", 0)).expect("bind SOAP classmap fixture");
+    let port = listener.local_addr().unwrap().port();
+    let worker = thread::spawn(move || {
+        let mut stream = accept_connection(&listener);
+        let request = read_request(&mut stream);
+        assert!(
+            request.contains("<ns1:person>") && request.contains("<ns1:name>Bob</ns1:name>"),
+            "{request}"
+        );
+        let body = r#"<?xml version="1.0"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><ns:EchoPersonResponse xmlns:ns="urn:person"><person><name>Alice</name><age>30</age></person></ns:EchoPersonResponse></soap:Body></soap:Envelope>"#;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/xml; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .expect("write SOAP classmap response");
+    });
+    let source = r#"<?php
+class PersonModel { public string $name = ""; public int $age = 0; }
+$wsdl = '__WSDL__';
+file_put_contents("person.wsdl", $wsdl);
+$client = new SoapClient("person.wsdl", ["location" => "http://127.0.0.1:__PORT__/soap", "classmap" => ["Person" => "PersonModel"]]);
+$result = $client->__soapCall("EchoPerson", [["person" => ["name" => "Bob", "age" => 20]]]);
+echo get_class($result), ":", get_class($result->person), ":", $result->person->name, ":", $result->person->age, "\n";
+"#
+    .replace("__WSDL__", PERSON_WSDL)
+    .replace("__PORT__", &port.to_string());
+    let out = compile_and_run(&source);
+    worker.join().expect("SOAP classmap fixture thread");
+    assert_eq!(out, "stdClass:PersonModel:Alice:30\n");
+}
+
+/// WSDL mode hydrates a classmapped complex request field into the mapped class.
+#[test]
+fn test_soap_server_wsdl_classmap_hydrates_request() {
+    let source = r#"<?php
+class ServerPersonModel { public string $name = ""; public int $age = 0; }
+function echoPerson(object $args) {
+    echo get_class($args->person), ":", $args->person->name, ":", $args->person->age, "\n";
+    return ["person" => ["name" => "Echo", "age" => 1]];
+}
+$wsdl = '__WSDL__';
+file_put_contents("person.wsdl", $wsdl);
+$server = new SoapServer("person.wsdl", ["classmap" => ["Person" => "ServerPersonModel"]]);
+$server->addFunction("echoPerson");
+$server->handle('<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><ns:EchoPerson xmlns:ns="urn:person"><ns:person><ns:name>Bob</ns:name><ns:age>20</ns:age></ns:person></ns:EchoPerson></soap:Body></soap:Envelope>');
+"#
+    .replace("__WSDL__", PERSON_WSDL);
+    let out = compile_and_run(&source);
+    assert!(out.contains("ServerPersonModel:Bob:20\n"), "{out}");
+    assert!(
+        out.contains("<ns1:person><ns1:name>Echo</ns1:name><ns1:age>1</ns1:age></ns1:person>"),
+        "{out}"
+    );
+}
