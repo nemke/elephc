@@ -1176,6 +1176,8 @@ real-world validation rather than by speculative pass work.
 - [x] `__construct()` / `__destruct()` return-value deprecation — startup diagnostics for value returns and generator bodies
 - [x] `mysqli_quote_string()` / `mysqli::quote_string()` — single-quote-wrapped escape through the existing charset-aware mysqli escape path
 - [x] Secure session ini defaults (`use_strict_mode`, `cookie_httponly`, `cookie_samesite`) — profile-gated bootstrap defaults for the web runtime
+- [ ] `error_include_args` argument rendering — the directive is registered with its `0` default and runtime overrides; PHP 8.6 also inserts the evaluated arguments of the current internal function into every `php_error_docref` warning, which needs the trace-argument formatter and a call-site argument recorder
+- [ ] OpenSSL server-side TLS streams — `stream_socket_enable_crypto(..., STREAM_CRYPTO_METHOD_TLS_SERVER)` and the PHP 8.6 `ssl.session_get_cb`, `session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`, and `psk_server_cb` context options; the current libssl stream backend only offers the client `SSL_connect` path
 
 ### curl follow-ups
 
