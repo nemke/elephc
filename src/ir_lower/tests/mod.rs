@@ -63,6 +63,7 @@ mod ordinary_prefix_storage;
 mod scalar_parameter_owners;
 mod mixed_scalar_param_guards;
 mod global_return_owners;
+mod web_superglobal_assignments;
 mod conditional_assignment_owners;
 mod borrowed_string_reads;
 mod mbstring_fast_semantics;
@@ -312,6 +313,7 @@ fn try_lower_source_at_for_target_with_reachability(
         false,
         &mut prelude_inventory,
     );
+    let ast = crate::zip_prelude::inject_if_used(ast, false, false, &mut prelude_inventory);
     let ast = crate::fileinfo_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = crate::tokenizer_prelude::inject_if_used_with_web(ast, false, 134_217_728, false, &mut prelude_inventory);
     let ast = crate::dom_html_prelude::inject_if_used(ast, false, &mut prelude_inventory);

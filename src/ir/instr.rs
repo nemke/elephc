@@ -1073,6 +1073,8 @@ pub enum Op {
     /// Detaches the named owner's record, preserving newer fixed return-lease records.
     PopCallOperandOwner,
     LoadGlobal,
+    /// Borrows the process-lifetime boxed value slot of a named global for a local reference.
+    LoadGlobalRefCell,
     StoreGlobal,
     /// Clears one named program-global cell and releases its previous Mixed owner.
     UnsetGlobal,
@@ -1681,6 +1683,7 @@ impl Op {
             }
             LoadGlobal
             | LoadGlobalDynamic
+            | LoadGlobalRefCell
             | LoadStaticProperty
             | StaticPropInitialized
             | StaticLocalUninitialized
@@ -2062,6 +2065,7 @@ impl Op {
             PushCallOperandOwner => "push_call_operand_owner",
             PopCallOperandOwner => "pop_call_operand_owner",
             LoadGlobal => "load_global",
+            LoadGlobalRefCell => "load_global_ref_cell",
             StoreGlobal => "store_global",
             UnsetGlobal => "unset_global",
             LoadGlobalDynamic => "load_global_dynamic",

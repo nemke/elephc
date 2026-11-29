@@ -72,6 +72,7 @@ pub use driver_support::{
 };
 use emitted_classes::collect_emitted_class_names;
 pub(crate) use prescan::{collect_constant_source_files, collect_constants};
+pub(crate) use prescan::stmt_declares_scanned_constant;
 pub use runtime_features::{LinkRequirement, RuntimeFeatures};
 pub use runtime_features::{
     force_runtime_features_for_flag, link_requirements_for_runtime_features,
