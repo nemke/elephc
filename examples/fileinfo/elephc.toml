@@ -2,4 +2,4 @@
 schema = 1
 
 [native.dependencies]
-libmagic = "5.46"
+libmagic = "5.48"
