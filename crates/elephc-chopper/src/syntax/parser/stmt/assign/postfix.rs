@@ -275,33 +275,6 @@ pub(in crate::syntax::parser::stmt) fn try_parse_postfix_assignment(
     Ok(Some(hoisted.finish_if_used(stmt, span)))
 }
 
-/// Builds the value-assignment statement for an array-element target.
-///
-/// Mirrors the ordinary `$container[$index] = $value` lowering so a reference binding can
-/// create the entry through the same ArrayAssign/PropertyArrayAssign/NestedArrayAssign path.
-fn array_element_value_assignment(target: Expr, value: Expr, span: Span) -> Stmt {
-    let ExprKind::ArrayAccess { array, index } = target.kind else {
-        unreachable!("array-element reference assignment target")
-    };
-    match array.kind.clone() {
-        ExprKind::Variable(array) => Stmt::new(
-            StmtKind::ArrayAssign { array, index: *index, value },
-            span,
-        ),
-        ExprKind::PropertyAccess { object, property } => Stmt::new(
-            StmtKind::PropertyArrayAssign { object, property, index: *index, value },
-            span,
-        ),
-        _ => Stmt::new(
-            StmtKind::NestedArrayAssign {
-                target: Expr::new(ExprKind::ArrayAccess { array, index }, span),
-                value,
-            },
-            span,
-        ),
-    }
-}
-
 /// True when `target` writes an element at a plain-VARIABLE index and `rhs` can reassign
 /// that variable before the write lands.
 ///
