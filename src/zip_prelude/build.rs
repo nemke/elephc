@@ -2874,9 +2874,10 @@ fn decl_class_ziparchive() -> Stmt {
                 .param("options", t_mixed())
                 .returns(TypeExpr::Void)
                 .body({
-                    let mut body = vec![
-                        s_if(e_bool(!php86), vec![s_return_void()], vec![], None),
-                    ];
+                    let mut body = Vec::new();
+                    if !php86 {
+                        body.push(s_return_void());
+                    }
                     body.extend(vec![
                         s_if(
                             e_not(e_call("is_array", vec![e_var("options")])),
