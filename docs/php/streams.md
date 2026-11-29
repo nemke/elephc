@@ -232,6 +232,17 @@ and `ssl.passphrase` are not supported. `ssl.ciphers` and
 but are no-ops: rustls does not consume OpenSSL cipher-list strings and chooses
 its TLS 1.2/1.3 policy internally.
 
+`stream_socket_enable_crypto($stream, true, STREAM_CRYPTO_METHOD_TLS_SERVER)`
+promotes an accepted socket to server TLS through the rustls `elephc-tls` bridge.
+`ssl.local_cert` and `ssl.local_pk` must point at readable PEM files in the active
+stream context; a missing pair makes the enable call return `false`. The handshake
+completes on the first encrypted read/write, and subsequent `fread()`/`fwrite()`
+calls route through the same per-fd TLS session as the client path. The server
+path is selected when the crypto method is a compile-time `*_SERVER` constant; a
+run-time method expression keeps the client path. This works on the default
+rustls backend; a program that links the libssl session backend gets a
+fail-closed answer until that backend grows a server handshake.
+
 PHP 8.6's `ssl.session_data` resumes a TLS session. Pass an `Openssl\Session`
 object or a PEM session string; the stream-context wrapper exports the object to
 PEM for the TLS layer while `stream_context_get_options()` keeps returning the
@@ -258,9 +269,11 @@ PHP 8.6's `ssl.session_new_cb` receives each new TLS session ticket as an
 `Openssl\Session` object. The libssl bridge exports the `SSL_SESSION` to PEM and
 re-enters compiled PHP through the shared callable adapter; the prelude imports
 the PEM and invokes `callback($stream, $session)`. The callback receives `null`
-instead of the live stream resource. The client-only stream backend leaves the
-server-side `session_get_cb`, `session_remove_cb`, `session_id_context`,
-`max_early_data`, `early_data_cb`, and `psk_server_cb` options unimplemented.
+instead of the live stream resource. The rustls server handshake is delivered,
+but the OpenSSL-specific server session/early-data options — `session_get_cb`,
+`session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`,
+and `psk_server_cb` — remain unimplemented until the libssl backend owns a
+server context.
 
 `ssl.early_data` sends a client 0-RTT payload with `SSL_write_early_data` when
 the resumed session or external PSK advertises early-data support. The

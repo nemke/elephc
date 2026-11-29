@@ -1372,6 +1372,10 @@ pub(crate) fn emit_runtime_data_fixed(
     // stream_socket_enable_crypto; both take the extra cert/key path ptr/len
     // pairs that the non-client-cert variants ignore. Same late-binding pattern.
     out.push_str(&comm_directive("_elephc_tls_attach_fd_client_cert_fn", 8, target));
+    // Server-side attach dispatched by stream_socket_enable_crypto when the
+    // crypto method selects STREAM_CRYPTO_METHOD_TLS_SERVER. The rustls bridge
+    // owns the handshake; the libssl session backend fails closed here.
+    out.push_str(&comm_directive("_elephc_tls_attach_fd_server_fn", 8, target));
     out.push_str(&comm_directive("_elephc_tls_connect_client_cert_fn", 8, target));
     // _elephc_crypto_hash_fn: indirect pointer to elephc_crypto_hash, published
     // only at a hash() call site so the shared runtime __rt_hash can call through

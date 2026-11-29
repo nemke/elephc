@@ -269,6 +269,7 @@ pub(crate) fn lower_stream_socket_enable_crypto(
     }
     let enable_label = ctx.next_label("ssec_enable");
     let done_label = ctx.next_label("ssec_done");
+    let server = server_crypto_method(ctx, inst);
     match ctx.emitter.target.arch {
         Arch::AArch64 => {
             ctx.emitter.instruction(&format!("cbnz x0, {}", enable_label));     // enable=true enters the TLS attach path
@@ -278,7 +279,11 @@ pub(crate) fn lower_stream_socket_enable_crypto(
             ctx.emitter.instruction("mov x0, #1");                              // disabling crypto succeeds even when no session exists
             ctx.emitter.instruction(&format!("b {}", done_label));              // skip the TLS attach path
             ctx.emitter.label(&enable_label);
-            lower_stream_socket_enable_crypto_attach_aarch64(ctx, &done_label);
+            if server {
+                lower_stream_socket_enable_crypto_attach_server_aarch64(ctx, &done_label);
+            } else {
+                lower_stream_socket_enable_crypto_attach_aarch64(ctx, &done_label);
+            }
         }
         Arch::X86_64 => {
             ctx.emitter.instruction("test rax, rax");                           // did the caller request TLS enablement?
@@ -289,11 +294,39 @@ pub(crate) fn lower_stream_socket_enable_crypto(
             ctx.emitter.instruction("mov eax, 1");                              // disabling crypto succeeds even when no session exists
             ctx.emitter.instruction(&format!("jmp {}", done_label));            // skip the TLS attach path
             ctx.emitter.label(&enable_label);
-            lower_stream_socket_enable_crypto_attach_x86_64(ctx, &done_label);
+            if server {
+                lower_stream_socket_enable_crypto_attach_server_x86_64(ctx, &done_label);
+            } else {
+                lower_stream_socket_enable_crypto_attach_x86_64(ctx, &done_label);
+            }
         }
     }
     ctx.emitter.label(&done_label);
     store_if_result(ctx, inst)
+}
+
+/// Returns true when the literal crypto method selects a server-side handshake.
+///
+/// The method is the third `stream_socket_enable_crypto()` argument. A dynamic
+/// method keeps the client path for now; the 8.6 server slice is selected by the
+/// `STREAM_CRYPTO_METHOD_TLS_SERVER` / `ANY_SERVER` constants (bit 0 clear).
+fn server_crypto_method(ctx: &FunctionContext<'_>, inst: &Instruction) -> bool {
+    let Some(method) = inst.operands.get(2).copied() else {
+        return false;
+    };
+    let Some(definition) = ctx.function.value(method) else {
+        return false;
+    };
+    let crate::ir::ValueDef::Instruction { inst: method_inst, .. } = definition.def else {
+        return false;
+    };
+    let Some(instruction) = ctx.function.instruction(method_inst) else {
+        return false;
+    };
+    matches!(
+        (instruction.op, &instruction.immediate),
+        (crate::ir::Op::ConstI64, Some(crate::ir::Immediate::I64(value))) if value & 1 == 0 && *value != 0
+    )
 }
 
 /// Lowers `stream_socket_recvfrom(socket, length, flags?, address?)`.

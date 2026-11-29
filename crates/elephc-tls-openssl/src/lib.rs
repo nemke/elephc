@@ -1428,6 +1428,23 @@ pub unsafe extern "C" fn elephc_tls_attach_fd(_fd: i32, _host: *const u8, _host_
     -1
 }
 
+/// C ABI: unsupported server fd-attach for this backend.
+///
+/// The rustls `elephc-tls` bridge owns the server handshake. A binary that
+/// links the libssl session backend instead gets a fail-closed answer until
+/// the server context and handshake are wired here too.
+#[no_mangle]
+pub unsafe extern "C" fn elephc_tls_attach_fd_server(
+    _fd: i32,
+    _cert: *const u8,
+    _cert_len: usize,
+    _key: *const u8,
+    _key_len: usize,
+) -> i64 {
+    record_error("server-side stream_socket_enable_crypto requires the rustls TLS backend");
+    -1
+}
+
 /// C ABI: unsupported fd-attach with client certificate.
 #[no_mangle]
 pub unsafe extern "C" fn elephc_tls_attach_fd_client_cert(

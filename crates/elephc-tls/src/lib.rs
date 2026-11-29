@@ -33,7 +33,7 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{
     ClientConfig, ClientConnection, DigitallySignedStruct, Error as RustlsError, RootCertStore,
-    SignatureScheme, Stream,
+    ServerConfig, ServerConnection, SignatureScheme, Stream,
 };
 
 /// Returns the elephc-tls ABI version. v1 = the rustls-backed surface
@@ -44,9 +44,47 @@ pub extern "C" fn elephc_tls_version() -> i32 {
     1
 }
 
+/// One live TLS connection, from either side of the handshake.
+enum TlsConnection {
+    Client(ClientConnection),
+    Server(ServerConnection),
+}
+
+impl TlsConnection {
+    /// Reads plaintext through the matching rustls connection.
+    fn read(&mut self, sock: &mut TcpStream, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Client(conn) => Stream::new(conn, sock).read(buf),
+            Self::Server(conn) => Stream::new(conn, sock).read(buf),
+        }
+    }
+
+    /// Writes plaintext through the matching rustls connection.
+    fn write(&mut self, sock: &mut TcpStream, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Client(conn) => Stream::new(conn, sock).write(buf),
+            Self::Server(conn) => Stream::new(conn, sock).write(buf),
+        }
+    }
+
+    /// Sends close_notify and flushes the final TLS records.
+    fn close(&mut self, sock: &mut TcpStream) {
+        match self {
+            Self::Client(conn) => {
+                conn.send_close_notify();
+                let _ = Stream::new(conn, sock).flush();
+            }
+            Self::Server(conn) => {
+                conn.send_close_notify();
+                let _ = Stream::new(conn, sock).flush();
+            }
+        }
+    }
+}
+
 struct HandleEntry {
     sock: TcpStream,
-    conn: ClientConnection,
+    conn: TlsConnection,
 }
 
 /// Returns the process-wide TLS handle table guarded by a mutex.
@@ -464,7 +502,7 @@ pub unsafe extern "C" fn elephc_tls_attach_fd_client_cert(
     handles()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(id, Box::new(HandleEntry { sock, conn }));
+        .insert(id, Box::new(HandleEntry { sock, conn: TlsConnection::Client(conn) }));
     id
 }
 
@@ -536,7 +574,7 @@ unsafe fn tls_connect_inner_named(
     handles()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(id, Box::new(HandleEntry { sock, conn }));
+        .insert(id, Box::new(HandleEntry { sock, conn: TlsConnection::Client(conn) }));
     id
 }
 
@@ -561,8 +599,7 @@ pub unsafe extern "C" fn elephc_tls_read(
         return -1;
     };
     let buf = std::slice::from_raw_parts_mut(buf_ptr, max_len);
-    let mut stream = Stream::new(&mut entry.conn, &mut entry.sock);
-    match stream.read(buf) {
+    match entry.conn.read(&mut entry.sock, buf) {
         Ok(n) => n as isize,
         Err(error) => { error::record(error); -1 },
     }
@@ -589,8 +626,7 @@ pub unsafe extern "C" fn elephc_tls_write(
         return -1;
     };
     let buf = std::slice::from_raw_parts(buf_ptr, len);
-    let mut stream = Stream::new(&mut entry.conn, &mut entry.sock);
-    match stream.write(buf) {
+    match entry.conn.write(&mut entry.sock, buf) {
         Ok(n) => n as isize,
         Err(error) => { error::record(error); -1 },
     }
@@ -653,7 +689,98 @@ pub unsafe extern "C" fn elephc_tls_attach_fd(
     handles()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(id, Box::new(HandleEntry { sock, conn }));
+        .insert(id, Box::new(HandleEntry { sock, conn: TlsConnection::Client(conn) }));
+    id
+}
+
+/// Attach a server-side TLS session to an accepted TCP descriptor.
+///
+/// The caller supplies the certificate chain and private key PEM paths.
+/// The handshake completes lazily on the first encrypted read/write, like
+/// the client attach path; failures surface as `-1` from this entry or as
+/// read/write errors afterwards.
+///
+/// # Safety
+///
+/// `fd` must refer to an accepted TCP socket owned by the caller, and the
+/// certificate/key pointers must reference their declared lengths.
+#[no_mangle]
+pub unsafe extern "C" fn elephc_tls_attach_fd_server(
+    fd: i32,
+    cert_ptr: *const u8,
+    cert_len: usize,
+    key_ptr: *const u8,
+    key_len: usize,
+) -> i64 {
+    if fd < 0 || cert_ptr.is_null() || cert_len == 0 || key_ptr.is_null() || key_len == 0 {
+        return -1;
+    }
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let cert_path = match std::str::from_utf8(std::slice::from_raw_parts(cert_ptr, cert_len)) {
+        Ok(path) => path,
+        Err(_) => return -1,
+    };
+    let key_path = match std::str::from_utf8(std::slice::from_raw_parts(key_ptr, key_len)) {
+        Ok(path) => path,
+        Err(_) => return -1,
+    };
+    let cert_pem = match std::fs::read(cert_path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            error::record(error);
+            return -1;
+        }
+    };
+    let key_pem = match std::fs::read(key_path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            error::record(error);
+            return -1;
+        }
+    };
+    let mut cert_reader = cert_pem.as_slice();
+    let certs = match rustls_pemfile::certs(&mut cert_reader).collect::<Result<Vec<_>, _>>() {
+        Ok(certs) if !certs.is_empty() => certs,
+        _ => {
+            error::record("TLS server certificate is not a PEM chain");
+            return -1;
+        }
+    };
+    let mut key_reader = key_pem.as_slice();
+    let key = match rustls_pemfile::private_key(&mut key_reader) {
+        Ok(Some(key)) => key,
+        _ => {
+            error::record("TLS server private key is not a PEM key");
+            return -1;
+        }
+    };
+    let config = match ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+    {
+        Ok(config) => config,
+        Err(error) => {
+            error::record(error);
+            return -1;
+        }
+    };
+    let dup_fd = libc::dup(fd);
+    if dup_fd < 0 {
+        return -1;
+    }
+    let sock = TcpStream::from_raw_fd(dup_fd);
+    let conn = match ServerConnection::new(Arc::new(config)) {
+        Ok(conn) => conn,
+        Err(error) => {
+            error::record(error);
+            return -1;
+        }
+    };
+    let id = next_handle_id();
+    handles()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(id, Box::new(HandleEntry { sock, conn: TlsConnection::Server(conn) }));
     id
 }
 
@@ -663,9 +790,7 @@ pub unsafe extern "C" fn elephc_tls_attach_fd(
 pub extern "C" fn elephc_tls_close(handle_id: i64) {
     let mut guard = handles().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(mut entry) = guard.remove(&handle_id) {
-        entry.conn.send_close_notify();
-        let mut stream = Stream::new(&mut entry.conn, &mut entry.sock);
-        let _ = stream.flush();
+        entry.conn.close(&mut entry.sock);
     }
 }
 

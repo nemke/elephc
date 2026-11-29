@@ -9288,3 +9288,125 @@ echo file_get_contents("fgccontent://x"), "|";
     );
     assert_eq!(out, "wrapper-content|");
 }
+
+/// Accept-any certificate verifier for the loopback TLS server test.
+#[derive(Debug)]
+struct AcceptAnyServerCert;
+
+impl rustls::client::danger::ServerCertVerifier for AcceptAnyServerCert {
+    /// Accepts the loopback test certificate.
+    fn verify_server_cert(
+        &self,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    /// Accepts TLS 1.2 signatures for the loopback certificate.
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    /// Accepts TLS 1.3 signatures for the loopback certificate.
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    /// Reports the signature schemes the loopback verifier accepts.
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        vec![
+            rustls::SignatureScheme::RSA_PKCS1_SHA256,
+            rustls::SignatureScheme::RSA_PKCS1_SHA384,
+            rustls::SignatureScheme::RSA_PKCS1_SHA512,
+            rustls::SignatureScheme::ECDSA_NISTP256_SHA256,
+            rustls::SignatureScheme::ECDSA_NISTP384_SHA384,
+            rustls::SignatureScheme::RSA_PSS_SHA256,
+            rustls::SignatureScheme::RSA_PSS_SHA384,
+            rustls::SignatureScheme::RSA_PSS_SHA512,
+            rustls::SignatureScheme::ED25519,
+        ]
+    }
+}
+
+/// Promotes an accepted TCP socket to server TLS through
+/// `stream_socket_enable_crypto(..., STREAM_CRYPTO_METHOD_TLS_SERVER)`.
+///
+/// The compiled program is the server: it reads `ssl.local_cert`/`ssl.local_pk` from the
+/// active stream context, completes the handshake on the first encrypted read, and answers
+/// the rustls client's `ping` with `pong`.
+#[test]
+fn test_stream_socket_enable_crypto_tls_server_handshake() {
+    use std::io::{Read, Write};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("reserve TLS server port");
+    let port = listener.local_addr().expect("reserved address").port();
+    drop(listener);
+
+    let client = std::thread::spawn(move || {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let config = rustls::ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AcceptAnyServerCert))
+            .with_no_client_auth();
+        let name = rustls::pki_types::ServerName::try_from("elephc-test")
+            .expect("loopback server name");
+        let conn = rustls::ClientConnection::new(Arc::new(config), name)
+            .expect("rustls client connection");
+        let deadline = Instant::now() + Duration::from_secs(180);
+        let tcp = loop {
+            match std::net::TcpStream::connect(("127.0.0.1", port)) {
+                Ok(stream) => break stream,
+                Err(error) if Instant::now() < deadline => {
+                    let _ = error;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => panic!("TLS client connect failed: {error}"),
+            }
+        };
+        let mut tls = rustls::StreamOwned::new(conn, tcp);
+        tls.write_all(b"ping\n").expect("send ping");
+        let mut reply = [0u8; 16];
+        let read = tls.read(&mut reply).expect("read pong");
+        assert_eq!(&reply[..read], b"pong\n");
+    });
+
+    let cert = TEST_HTTPS_CERT_PEM.replace('\n', "\\n");
+    let key = TEST_HTTPS_KEY_PEM.replace('\n', "\\n");
+    let source = r#"<?php
+file_put_contents("cert.pem", "__CERT__");
+file_put_contents("key.pem", "__KEY__");
+$server = stream_socket_server("tcp://127.0.0.1:__PORT__");
+if ($server === false) { echo "bind-fail\n"; exit(1); }
+$context = stream_context_create(["ssl" => ["local_cert" => "cert.pem", "local_pk" => "key.pem"]]);
+$client = stream_socket_accept($server, 30);
+if ($client === false) { echo "accept-fail\n"; exit(1); }
+$ok = stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
+echo $ok ? "server-ok\n" : "server-fail\n";
+echo "got:", fread($client, 64);
+fwrite($client, "pong\n");
+fclose($client);
+fclose($server);
+"#
+    .replace("__CERT__", &cert)
+    .replace("__KEY__", &key)
+    .replace("__PORT__", &port.to_string());
+    let out = compile_and_run_with_php_version(&source, elephc::php_version::PhpVersion::Php86);
+    client.join().expect("TLS client thread");
+    assert_eq!(out, "server-ok\ngot:ping\n");
+}
