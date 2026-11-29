@@ -67,3 +67,21 @@ try {
         "ValueError:parse_str(): Argument #1 ($string) must not contain any null bytes\n"
     );
 }
+
+/// `simplexml_load_string()` rejects NUL bytes in `$data` on the 8.6 profile.
+#[test]
+fn test_simplexml_load_string_rejects_nul_php86() {
+    if skip_without_xml_native("test_simplexml_load_string_rejects_nul_php86") {
+        return;
+    }
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+try { simplexml_load_string("a\0b"); } catch (Throwable $error) { echo get_class($error), ':', $error->getMessage(), "\n"; }
+"#,
+        PhpVersion::Php86,
+    );
+    assert_eq!(
+        out,
+        "ValueError:simplexml_load_string(): Argument #1 ($data) must not contain any null bytes\n"
+    );
+}
