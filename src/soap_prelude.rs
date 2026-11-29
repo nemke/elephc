@@ -59,7 +59,17 @@ pub fn inject_if_used(
     if !requested(&usage) {
         return program;
     }
-    let tokens = crate::lexer::tokenize(SOAP_PRELUDE_SRC).expect("SOAP prelude must tokenize");
+    let source = SOAP_PRELUDE_SRC.replace(
+        "__ELEPHC_SOAP_PHP86__",
+        if crate::codegen_support::compile_php_version()
+            >= crate::php_version::PhpVersion::Php86
+        {
+            "true"
+        } else {
+            "false"
+        },
+    );
+    let tokens = crate::lexer::tokenize(&source).expect("SOAP prelude must tokenize");
     let mut declarations =
         crate::parser::parse_internal(&tokens).expect("SOAP prelude must parse");
     let class_tokens =

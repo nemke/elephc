@@ -82,7 +82,8 @@ instead of during production.
 
 | Item | Why it is deferred |
 |---|---|
-| SOAP `classmap`/WSDL constraint validation, `SplObjectStorage::getHash()` mutation guard | The SOAP `classmap` option is absent, the WSDL scanner does not model occurrence constraints or integer restriction facets, and a user `SplObjectStorage::getHash()` override is not yet guarded against mutating the storage. |
+| WSDL schema integer validation | PHP 8.6 rejects out-of-range `minOccurs`/`maxOccurs` and integer restriction facets (`minInclusive`, `maxInclusive`, `totalDigits`, `length`, …) with `SOAP-ERROR: Parsing Schema: <name> value is out of range`; negative occurrences are rejected too, while earlier profiles skip the check. Covered by `tests/codegen/soap.rs`. |
+| SOAP `classmap`, `SplObjectStorage::getHash()` mutation guard | The SOAP `classmap` option is absent, and a user `SplObjectStorage::getHash()` override is not yet guarded against mutating the storage. |
 | OpenSSL server-side TLS session and early-data options | `session_get_cb`, `session_remove_cb`, `session_id_context`, `max_early_data`, `early_data_cb`, and `psk_server_cb` are server-stream or server-early-data options. elephc's TLS stream backend is client-only, so they remain unimplemented; client `session_data`, `session_new_cb`, `psk_client_cb`, and `early_data` are delivered. |
 
 ## Known deviations

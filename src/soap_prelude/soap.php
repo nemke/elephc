@@ -1242,8 +1242,106 @@ function __elephc_soap_attributes(string $tag): array
     return $attributes;
 }
 
+function __elephc_soap_check_schema_int(string $value, string $name, bool $allow_negative): void
+{
+    $trimmed = \ltrim($value);
+    $negative = false;
+    if ($trimmed !== "" && ($trimmed[0] === "-" || $trimmed[0] === "+")) {
+        $negative = $trimmed[0] === "-";
+        $trimmed = \substr($trimmed, 1);
+    }
+    $digits = "";
+    $length = \strlen($trimmed);
+    for ($i = 0; $i < $length; $i++) {
+        $character = $trimmed[$i];
+        if ($character < "0" || $character > "9") {
+            break;
+        }
+        $digits .= $character;
+    }
+    $normalized = \ltrim($digits, "0");
+    if ($normalized === "") {
+        $normalized = "0";
+    }
+    $limit = $negative ? "2147483648" : "2147483647";
+    $out_of_range = \strlen($normalized) > \strlen($limit)
+        || (\strlen($normalized) === \strlen($limit) && \strcmp($normalized, $limit) > 0);
+    if (!$allow_negative && $negative && $normalized !== "0") {
+        $out_of_range = true;
+    }
+    if ($out_of_range) {
+        \trigger_error("SOAP-ERROR: Parsing Schema: " . $name . " value is out of range", E_USER_ERROR);
+    }
+}
+
+function __elephc_soap_validate_schema(string $xml): void
+{
+    if (!__ELEPHC_SOAP_PHP86__) {
+        return;
+    }
+    $integer_facets = [
+        "minExclusive",
+        "minInclusive",
+        "maxExclusive",
+        "maxInclusive",
+        "totalDigits",
+        "fractionDigits",
+        "length",
+        "minLength",
+        "maxLength",
+    ];
+    $position = 0;
+    $length = \strlen($xml);
+    while ($position < $length) {
+        $start = \strpos($xml, "<", $position);
+        if ($start === false) {
+            break;
+        }
+        if (\substr($xml, $start, 4) === "<!--") {
+            $comment_end = \strpos($xml, "-->", $start);
+            $position = $comment_end === false ? $length : $comment_end + 3;
+            continue;
+        }
+        if (\substr($xml, $start, 2) === "<?") {
+            $declaration_end = \strpos($xml, "?>", $start);
+            $position = $declaration_end === false ? $length : $declaration_end + 2;
+            continue;
+        }
+        $end = \strpos($xml, ">", $start);
+        if ($end === false) {
+            break;
+        }
+        $tag = \substr($xml, $start + 1, $end - $start - 1);
+        $position = $end + 1;
+        if ($tag === "" || $tag[0] === "/" || $tag[0] === "!" || $tag[0] === "?") {
+            continue;
+        }
+        $self_closing = \substr($tag, -1) === "/";
+        if ($self_closing) {
+            $tag = \substr($tag, 0, -1);
+        }
+        $space = \strpos($tag, " ");
+        $name = $space === false ? $tag : \substr($tag, 0, $space);
+        $local = __elephc_soap_local($name);
+        $attributes = __elephc_soap_attributes($tag);
+        if (isset($attributes["minOccurs"])) {
+            __elephc_soap_check_schema_int((string) $attributes["minOccurs"], "minOccurs", false);
+        }
+        if (isset($attributes["maxOccurs"])) {
+            $max_occurs = (string) $attributes["maxOccurs"];
+            if ($max_occurs !== "unbounded") {
+                __elephc_soap_check_schema_int($max_occurs, "maxOccurs", false);
+            }
+        }
+        if (isset($attributes["value"]) && \in_array($local, $integer_facets, true)) {
+            __elephc_soap_check_schema_int((string) $attributes["value"], $local, true);
+        }
+    }
+}
+
 function __elephc_soap_scan_wsdl(string $xml): array
 {
+    __elephc_soap_validate_schema($xml);
     $imports = [];
     $address = "";
     $target = "";
@@ -1622,6 +1720,7 @@ function __elephc_soap_xsd_type(string $type): string
 
 function __elephc_soap_wsdl_metadata(string $xml): array
 {
+    __elephc_soap_validate_schema($xml);
     $field_text = [];
     $message_text = [];
     $operations_text = "";

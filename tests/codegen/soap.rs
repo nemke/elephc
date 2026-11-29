@@ -15,6 +15,8 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use elephc::php_version::PhpVersion;
+
 use crate::support::*;
 
 /// Accepts one loopback connection.
@@ -686,5 +688,54 @@ echo $map["x"], ":", $map["y"], "\n";
         requests[0].contains("<value xsi:type=\"xsd:int\">1</value>"),
         "{}",
         requests[0]
+    );
+}
+
+/// Compiles and runs a WSDL-loading fixture with the supplied schema fragment.
+fn run_wsdl_schema_fixture(schema: &str, version: PhpVersion) -> String {
+    let source = format!(
+        r#"<?php
+$schema = '{schema}';
+$wsdl = '<?xml version="1.0"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:tns="urn:broken" targetNamespace="urn:broken">
+  <types><xsd:schema targetNamespace="urn:broken">' . $schema . '</xsd:schema></types>
+  <message name="BrokenInput"><part name="parameters" element="tns:Broken"/></message>
+  <portType name="P"><operation name="Broken"><input message="tns:BrokenInput"/></operation></portType>
+  <binding name="B" type="tns:P"><soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/><operation name="Broken"><soap:operation soapAction="urn:broken#Broken"/><input><soap:body use="literal"/></input></operation></binding>
+  <service name="S"><port name="Port" binding="tns:B"><soap:address location="http://127.0.0.1:1/soap"/></port></service>
+</definitions>';
+file_put_contents("broken-schema.wsdl", $wsdl);
+$client = new SoapClient("broken-schema.wsdl");
+echo "constructed\n";
+"#,
+        schema = schema
+    );
+    compile_and_run_capture_merged_with_php_version(&source, version)
+}
+
+/// PHP 8.6 rejects a negative `minOccurs` in a WSDL schema.
+#[test]
+fn test_soap_wsdl_rejects_negative_min_occurs_php86() {
+    let schema = r#"<xsd:element name="Broken"><xsd:complexType><xsd:sequence><xsd:element name="child" type="xsd:string" minOccurs="-1"/></xsd:sequence></xsd:complexType></xsd:element>"#;
+    let out86 = run_wsdl_schema_fixture(schema, PhpVersion::Php86);
+    assert!(
+        out86.contains("SOAP-ERROR: Parsing Schema: minOccurs value is out of range"),
+        "{out86}"
+    );
+    let out85 = run_wsdl_schema_fixture(schema, PhpVersion::Php85);
+    assert!(
+        !out85.contains("minOccurs value is out of range"),
+        "{out85}"
+    );
+}
+
+/// PHP 8.6 rejects an integer restriction facet outside the C `int` range.
+#[test]
+fn test_soap_wsdl_rejects_out_of_range_integer_facet_php86() {
+    let schema = r#"<xsd:simpleType name="BrokenInt"><xsd:restriction base="xsd:int"><xsd:totalDigits value="2147483648"/></xsd:restriction></xsd:simpleType>"#;
+    let out86 = run_wsdl_schema_fixture(schema, PhpVersion::Php86);
+    assert!(
+        out86.contains("SOAP-ERROR: Parsing Schema: totalDigits value is out of range"),
+        "{out86}"
     );
 }

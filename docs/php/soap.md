@@ -49,6 +49,10 @@ $result = $client->__soapCall("Add", [["a" => 2, "b" => 3]]);
 
 ## WSDL-described server
 
+Under PHP 8.6, WSDL/schema loading validates `minOccurs`/`maxOccurs` and integer
+restriction facets against the C `int` range, rejecting negative occurrences with PHP's
+`SOAP-ERROR: Parsing Schema: ... value is out of range` fatal.
+
 `SoapServer` reads the WSDL `style`/`use`, message parts and element metadata.
 A document-style request is decoded into the wrapped `stdClass` argument and
 the response is serialised under the declared output element; an RPC-style
