@@ -15,6 +15,11 @@ use crate::codegen_support::{abi, emit::Emitter, platform::Arch};
 /// The fixed warning text emitted when `fopen()` fails to open a file.
 const FOPEN_FAILED_WARNING: &str = "Warning: fopen(): Failed to open stream\n";
 
+/// The `php_error_docref` prefix used when `error_include_args` supplies the list.
+const ERROR_ARGS_PREFIX: &str = "Warning: fopen(";
+/// The suffix used when `error_include_args` supplied the argument list.
+const ERROR_ARGS_SUFFIX: &str = "): Failed to open stream\n";
+
 /// fopen: open a file and return its file descriptor.
 /// Input:  x1/x2=filename string, x3/x4=mode string
 /// Output: x0=file descriptor (or negative on error)
@@ -666,21 +671,70 @@ fn emit_fopen_linux_x86_64(emitter: &mut Emitter, user_stream_wrapper: bool) {
     emitter.instruction("ret");                                                 // return the libc open() file descriptor or negative error value in rax
 }
 
-/// Emits the fixed "fopen() failed" warning via the diagnostic runtime helper.
-/// AArch64: passes pointer in x1, length in x2, calls `__rt_diag_warning`.
-/// x86_64: passes pointer in rdi, length in esi, calls `__rt_diag_warning`.
-/// Uses `FOPEN_FAILED_WARNING` as the diagnostic text.
+/// Emits the `error_include_args`-aware `fopen()` failure warning.
+///
+/// When the directive is enabled the EIR lowering publishes the evaluated
+/// argument list in `$__elephc_error_args`; the warning then reads
+/// `fopen(<args>): Failed to open stream`. A null, empty, or non-string value
+/// keeps the static `fopen(): Failed to open stream` shape.
 fn emit_fopen_failed_warning(emitter: &mut Emitter) {
+    let global = crate::names::ir_global_symbol("__elephc_error_args");
+    let static_label = "__rt_fopen_warning_static";
+    let done_label = "__rt_fopen_warning_done";
     match emitter.target.arch {
         Arch::AArch64 => {
+            abi::emit_symbol_address(emitter, "x9", &global);
+            emitter.instruction("ldr x0, [x9]");                                // load the boxed error_include_args value
+            emitter.instruction(&format!("cbz x0, {static_label}"));            // no formatted arguments: keep the static warning
+            emitter.instruction("bl __rt_mixed_unbox");                         // unbox the formatted argument string
+            emitter.instruction("cmp x0, #1");                                  // runtime tag 1 = string
+            emitter.instruction(&format!("b.ne {static_label}"));               // a non-string never reaches the warning
+            emitter.instruction(&format!("cbz x2, {static_label}"));            // an empty argument list is the static shape
+            emitter.instruction("str x1, [sp, #0]");                            // reuse a failure-path slot for the argument pointer
+            emitter.instruction("str x2, [sp, #8]");                            // reuse a failure-path slot for the argument length
+            abi::emit_symbol_address(emitter, "x1", "_diag_fopen_prefix");      // pass "Warning: fopen("
+            emitter.instruction(&format!("mov x2, #{}", ERROR_ARGS_PREFIX.len())); // pass the prefix byte length
+            emitter.instruction("bl __rt_diag_warning_fragment");               // start the diagnostic with the origin
+            emitter.instruction("ldr x1, [sp, #0]");                            // reload the formatted argument pointer
+            emitter.instruction("ldr x2, [sp, #8]");                            // reload the formatted argument length
+            emitter.instruction("bl __rt_diag_warning_fragment");               // append the formatted arguments
+            abi::emit_symbol_address(emitter, "x1", "_diag_fopen_args_suffix"); // pass "): Failed to open stream\n"
+            emitter.instruction(&format!("mov x2, #{}", ERROR_ARGS_SUFFIX.len())); // pass the suffix byte length
+            emitter.instruction("bl __rt_diag_warning");                        // finish and dispatch the warning
+            emitter.instruction(&format!("b {done_label}"));                    // skip the static warning
+            emitter.label(static_label);
             abi::emit_symbol_address(emitter, "x1", "_diag_fopen_failed_msg");  // pass the fopen() warning text pointer to the diagnostic helper
             emitter.instruction(&format!("mov x2, #{}", FOPEN_FAILED_WARNING.len())); // pass the fopen() warning byte length to the diagnostic helper
             emitter.instruction("bl __rt_diag_warning");                        // emit or suppress the fopen() failure warning
+            emitter.label(done_label);
         }
         Arch::X86_64 => {
+            abi::emit_load_symbol_to_reg(emitter, "rax", &global, 0);
+            emitter.instruction("test rax, rax");                               // is a formatted argument list available?
+            emitter.instruction(&format!("jz {static_label}"));                 // no: keep the static warning
+            emitter.instruction("mov rdi, rax");                                // pass the boxed cell to the unbox helper
+            emitter.instruction("call __rt_mixed_unbox");                       // unbox the formatted argument string
+            emitter.instruction("cmp rax, 1");                                  // runtime tag 1 = string
+            emitter.instruction(&format!("jne {static_label}"));                // a non-string never reaches the warning
+            emitter.instruction("test rdx, rdx");                               // does the string carry bytes?
+            emitter.instruction(&format!("jz {static_label}"));                 // an empty argument list is the static shape
+            emitter.instruction("mov QWORD PTR [rbp - 8], rdi");                // preserve the argument pointer in a failure-path slot
+            emitter.instruction("mov QWORD PTR [rbp - 16], rdx");               // preserve the argument length in a failure-path slot
+            abi::emit_symbol_address(emitter, "rdi", "_diag_fopen_prefix");     // pass "Warning: fopen("
+            emitter.instruction(&format!("mov esi, {}", ERROR_ARGS_PREFIX.len())); // pass the prefix byte length
+            emitter.instruction("call __rt_diag_warning_fragment");             // start the diagnostic with the origin
+            emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                // reload the formatted argument pointer
+            emitter.instruction("mov rsi, QWORD PTR [rbp - 16]");               // reload the formatted argument length
+            emitter.instruction("call __rt_diag_warning_fragment");             // append the formatted arguments
+            abi::emit_symbol_address(emitter, "rdi", "_diag_fopen_args_suffix"); // pass "): Failed to open stream\n"
+            emitter.instruction(&format!("mov esi, {}", ERROR_ARGS_SUFFIX.len())); // pass the suffix byte length
+            emitter.instruction("call __rt_diag_warning");                      // finish and dispatch the warning
+            emitter.instruction(&format!("jmp {done_label}"));                  // skip the static warning
+            emitter.label(static_label);
             abi::emit_symbol_address(emitter, "rdi", "_diag_fopen_failed_msg"); // pass the fopen() warning text pointer to the diagnostic helper
             emitter.instruction(&format!("mov esi, {}", FOPEN_FAILED_WARNING.len())); // pass the fopen() warning byte length to the diagnostic helper
             emitter.instruction("call __rt_diag_warning");                      // emit or suppress the fopen() failure warning
+            emitter.label(done_label);
         }
     }
 }

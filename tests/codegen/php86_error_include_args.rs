@@ -106,3 +106,62 @@ file_get_contents('/missing-file');
         out.stderr
     );
 }
+
+/// Formats `fopen()`'s evaluated arguments and falls back to the static shape.
+#[test]
+fn test_error_include_args_formats_fopen_warning_php86() {
+    let out = compile_and_run_capture_with_php_version(
+        r#"<?php
+ini_set('error_include_args', '1');
+fopen('/missing-file', 'r');
+fopen('/missing-file', 'r', false, null);
+ini_set('error_include_args', '0');
+fopen('/missing-file', 'r');
+"#,
+        PhpVersion::Php86,
+    );
+    assert!(out.success, "program failed: {}", out.stderr);
+    assert!(
+        out.stderr.contains("Warning: fopen('/missing-file', 'r'): Failed to open stream"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stderr.contains(
+            "Warning: fopen('/missing-file', 'r', false, NULL): Failed to open stream"
+        ),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(
+        out.stderr
+            .matches("Warning: fopen(): Failed to open stream")
+            .count(),
+        1,
+        "{}",
+        out.stderr
+    );
+}
+
+/// The 8.5 profile keeps `fopen()`'s static warning even with the directive set.
+#[test]
+fn test_error_include_args_fopen_is_absent_php85() {
+    let out = compile_and_run_capture_with_php_version(
+        r#"<?php
+ini_set('error_include_args', '1');
+fopen('/missing-file', 'r');
+"#,
+        PhpVersion::Php85,
+    );
+    assert!(out.success, "program failed: {}", out.stderr);
+    assert!(
+        out.stderr.contains("Warning: fopen(): Failed to open stream"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        !out.stderr.contains("Warning: fopen('/missing-file'"),
+        "{}",
+        out.stderr
+    );
+}

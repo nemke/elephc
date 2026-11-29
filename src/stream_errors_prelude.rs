@@ -20,8 +20,9 @@ use crate::parser::ast::{
 use crate::span::Span;
 use crate::synthetic_class::{
     class, e_array, e_binop, e_bool, e_call, e_class_const, e_const, e_index, e_int, e_instance_of,
-    e_new, e_not, e_null, e_null_coalesce, e_parent_call, e_static_prop, e_str, e_this, e_this_prop, e_var,
-    method, s_assign, s_expr, s_if, s_prop_assign, s_return, s_return_void,
+    e_new, e_not, e_null, e_null_coalesce, e_parent_call, e_spread, e_static_prop, e_str,
+    e_ternary, e_this, e_this_prop, e_var, method, s_assign, s_expr, s_if, s_prop_assign,
+    s_return, s_return_void,
     s_static_prop_array_assign, s_static_prop_assign, s_throw, t_array, t_class, t_mixed,
     t_nullable,
 };
@@ -430,6 +431,7 @@ fn stream_failure_helper() -> Stmt {
     let error = e_var("error");
     let handler = e_var("handler");
     crate::synthetic_class::function("__elephc_stream_failure")
+        .param_default("args", TypeExpr::Str, e_str(""))
         .returns(TypeExpr::Void)
         .body(vec![
             s_assign(
@@ -455,7 +457,15 @@ fn stream_failure_helper() -> Stmt {
                 vec![s_expr(e_call(
                     "trigger_error",
                     vec![
-                        e_str("fopen(): Failed to open stream: operation failed"),
+                        e_ternary(
+                            e_binop(e_var("args"), BinOp::StrictEq, e_str("")),
+                            e_str("fopen(): Failed to open stream: operation failed"),
+                            e_binop(
+                                e_binop(e_str("fopen("), BinOp::Concat, e_var("args")),
+                                BinOp::Concat,
+                                e_str("): Failed to open stream: operation failed"),
+                            ),
+                        ),
                         e_const("E_USER_WARNING"),
                     ],
                 ))],
@@ -469,7 +479,15 @@ fn stream_failure_helper() -> Stmt {
                     vec![s_expr(e_call(
                         "trigger_error",
                         vec![
+                            e_ternary(
+                            e_binop(e_var("args"), BinOp::StrictEq, e_str("")),
                             e_str("fopen(): Failed to open stream: operation failed"),
+                            e_binop(
+                                e_binop(e_str("fopen("), BinOp::Concat, e_var("args")),
+                                BinOp::Concat,
+                                e_str("): Failed to open stream: operation failed"),
+                            ),
+                        ),
                             e_const("E_USER_WARNING"),
                         ],
                     ))],
@@ -679,9 +697,19 @@ fn fopen_wrapper() -> Stmt {
                     ),
                 )]),
             ),
+            s_assign(
+                "errorArgs",
+                e_call(
+                    "__elephc_error_args_format",
+                    vec![e_spread(e_call("func_get_args", vec![]))],
+                ),
+            ),
             s_if(
                 e_binop(e_var("stream"), BinOp::StrictEq, e_bool(false)),
-                vec![s_expr(e_call("__elephc_stream_failure", vec![]))],
+                vec![s_expr(e_call(
+                    "__elephc_stream_failure",
+                    vec![e_var("errorArgs")],
+                ))],
                 Vec::new(),
                 None,
             ),

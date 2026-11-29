@@ -17,8 +17,8 @@
 use crate::parser::ast::{BinOp, CastType, InstanceOfTarget, Program, TypeExpr};
 use crate::synthetic_class::{
     e_array, e_binop, e_bool, e_call, e_cast, e_const, e_index, e_int, e_not, e_null, e_prop,
-    e_str, e_ternary, e_var, function, s_array_push, s_assign, s_continue, s_for, s_foreach,
-    s_global_var, s_if, s_return, s_return_void, t_mixed,
+    e_spread, e_str, e_ternary, e_var, function, s_array_push, s_assign, s_continue, s_for,
+    s_foreach, s_global_var, s_if, s_return, s_return_void, t_mixed,
 };
 
 /// Builds `$value instanceof \UnitEnum` for the enum-name branch.
@@ -276,17 +276,13 @@ pub(crate) fn error_args_declarations() -> Program {
                 s_return(e_str("NULL")),
             ])
             .build(),
-        function("__elephc_error_args_begin")
+        function("__elephc_error_args_format")
             .variadic("args", Some(t_mixed()))
-            .returns(TypeExpr::Void)
+            .returns(TypeExpr::Str)
             .body(vec![
-                s_global_var("__elephc_error_args"),
                 s_if(
                     e_not(e_call("ini_get", vec![e_str("error_include_args")])),
-                    vec![
-                        s_assign("__elephc_error_args", e_str("")),
-                        s_return_void(),
-                    ],
+                    vec![s_return(e_str(""))],
                     vec![],
                     None,
                 ),
@@ -300,9 +296,20 @@ pub(crate) fn error_args_declarations() -> Program {
                         e_call("__elephc_error_arg", vec![e_var("arg")]),
                     )],
                 ),
+                s_return(e_call("implode", vec![e_str(", "), e_var("parts")])),
+            ])
+            .build(),
+        function("__elephc_error_args_begin")
+            .variadic("args", Some(t_mixed()))
+            .returns(TypeExpr::Void)
+            .body(vec![
+                s_global_var("__elephc_error_args"),
                 s_assign(
                     "__elephc_error_args",
-                    e_call("implode", vec![e_str(", "), e_var("parts")]),
+                    e_call(
+                        "__elephc_error_args_format",
+                        vec![e_spread(e_var("args"))],
+                    ),
                 ),
             ])
             .build(),
@@ -327,7 +334,10 @@ pub fn inject_if_used(
         return program;
     }
     let usage = crate::prelude_prune::usage::collect(&program);
-    if !usage.references("file_get_contents") {
+    if !usage.references("file_get_contents")
+        && !usage.references("fopen")
+        && !crate::stream_errors_prelude::requested(&usage)
+    {
         return program;
     }
     let mut declarations = error_args_declarations();
@@ -335,6 +345,7 @@ pub fn inject_if_used(
     // discover the edges and would prune them before codegen.
     inventory.record_required_function("error_include_args", "__elephc_error_args_begin");
     inventory.record_required_function("error_include_args", "__elephc_error_args_end");
+    inventory.record_required_function("error_include_args", "__elephc_error_args_format");
     inventory.record_program("error_include_args", &declarations);
     declarations.extend(program);
     declarations
