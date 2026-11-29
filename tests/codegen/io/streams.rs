@@ -9926,3 +9926,18 @@ fclose($server);
         "accept0:ok\nearly:0\ngot:ping\naccept1:ok\nearly:5\ngot:ping\n"
     );
 }
+
+/// The 8.6 stream-error wrapper must keep literal `php://filter` paths on the
+/// builtin open path; otherwise the filter resource would fail to open.
+#[test]
+fn test_php_filter_fopen_literal_php86() {
+    let out = compile_and_run_with_php_version(
+        r#"<?php
+file_put_contents("filter-source.txt", "hello");
+$f = fopen("php://filter/read=string.toupper/resource=filter-source.txt", "r");
+echo $f === false ? "fail\n" : stream_get_contents($f), "\n";
+"#,
+        elephc::php_version::PhpVersion::Php86,
+    );
+    assert_eq!(out, "HELLO\n");
+}

@@ -106,6 +106,12 @@ sensitive.
   `stream_cast()` failures, `stream_copy_to_stream()`, and the context-option setters.
   Warnings are written to stderr; silent and exception modes suppress the `fopen()`
   warning.
+- `php://filter` opens one built-in filter per URL (`php://filter/read=<filter>/resource=...`).
+  Chained filters (`php://filter/a|b/resource=...`) and the PHP 8.6
+  `filter.max_filter_count` deprecation/error limit are deferred: the stream layer stores
+  a single filter id per direction, so composing a chain needs a multi-filter runtime
+  table. `stream_filter_append()`/`stream_filter_prepend()` chains are unaffected, and a
+  literal `fopen()` filter URL keeps its dedicated open path on the 8.6 profile.
 - Parameter doc comments are attached, but `ReflectionFunction` cannot yet be constructed from a
   closure or arrow function, so those two parameter lists are parsed and stored without a
   user-visible reflection path. Doc comments on properties and hook methods themselves are not

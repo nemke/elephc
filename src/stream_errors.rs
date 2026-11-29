@@ -44,6 +44,25 @@ pub(crate) fn rewrite(program: Program, version: crate::php_version::PhpVersion)
     crate::magic_constants::walker::walk_program(program, &mut pass)
 }
 
+/// Reports whether the call's first argument is a literal `php://filter/` path.
+///
+/// Named arguments are inspected under their `filename` parameter; any other
+/// shape stays with the error-aware wrapper.
+fn is_php_filter_literal_call(args: &[Expr]) -> bool {
+    let value = match args.first() {
+        Some(Expr {
+            kind: ExprKind::NamedArg { name, value },
+            ..
+        }) if name == "filename" => value.as_ref(),
+        Some(expr) => expr,
+        None => return false,
+    };
+    matches!(
+        &value.kind,
+        ExprKind::StringLiteral(text) if text.starts_with("php://filter/")
+    )
+}
+
 /// Which wrapper functions the injected prelude declared.
 #[derive(Clone, Copy, Default)]
 struct Wrappers {
@@ -106,7 +125,11 @@ impl Pass for Rewriter {
         }
         let key = php_symbol_key(name.as_str());
         let replacement = match key.as_str() {
-            "fopen" if self.wrappers.fopen => Some("__elephc_fopen"),
+            // A literal `php://filter/...` path needs the builtin's dedicated open path:
+            // behind the wrapper it would arrive as an opaque runtime string and fail.
+            "fopen" if self.wrappers.fopen && !is_php_filter_literal_call(&args) => {
+                Some("__elephc_fopen")
+            }
             "stream_context_set_default" if self.wrappers.default_context => {
                 Some("__elephc_stream_context_set_default")
             }
