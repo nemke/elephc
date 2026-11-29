@@ -48,6 +48,8 @@ impl CoreIni {
                 Key::DisplayErrors => { state.display_errors = numeric::display_errors(value); true },
                 // Boolean directives accept any raw text; PHP coerces it at read time.
                 Key::ErrorIncludeArgs => true,
+                // The trace string length is clamped by the formatter at read time.
+                Key::ExceptionStringParamMaxLen => true,
                 Key::MaxNesting | Key::MaxVariables => {
                     let (parsed, warning) = numeric::quantity(value);
                     if let Some(warning) = warning {

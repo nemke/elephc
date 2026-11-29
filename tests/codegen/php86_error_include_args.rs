@@ -216,3 +216,62 @@ unlink('/missing-file');
         out.stderr
     );
 }
+
+/// `zend.exception_string_param_max_len` bounds the rendered argument strings.
+#[test]
+fn test_error_include_args_respects_string_param_max_len_php86() {
+    let out = compile_and_run_capture_with_php_version(
+        r#"<?php
+ini_set('error_include_args', '1');
+ini_set('zend.exception_string_param_max_len', '3');
+file_get_contents('/missing-file');
+ini_set('zend.exception_string_param_max_len', '0');
+file_get_contents('/missing-file');
+ini_set('zend.exception_string_param_max_len', '1000000');
+file_get_contents('/missing-file');
+"#,
+        PhpVersion::Php86,
+    );
+    assert!(out.success, "program failed: {}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("Warning: file_get_contents('/mi...'): Failed to open stream"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stderr
+            .contains("Warning: file_get_contents('...'): Failed to open stream"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stderr
+            .contains("Warning: file_get_contents('/missing-file'): Failed to open stream"),
+        "{}",
+        out.stderr
+    );
+}
+
+/// The same directive moves through compile-time `--ini`.
+#[test]
+fn test_error_include_args_max_len_from_ini_php86() {
+    let out = compile_and_run_capture_with_php_version_and_ini(
+        r#"<?php
+ini_set('error_include_args', '1');
+file_get_contents('/missing-file');
+"#,
+        PhpVersion::Php86,
+        &[
+            ("error_include_args".to_string(), "1".to_string()),
+            ("zend.exception_string_param_max_len".to_string(), "2".to_string()),
+        ],
+    );
+    assert!(out.success, "program failed: {}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("Warning: file_get_contents('/m...'): Failed to open stream"),
+        "{}",
+        out.stderr
+    );
+}

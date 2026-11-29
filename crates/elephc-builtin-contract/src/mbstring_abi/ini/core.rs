@@ -21,10 +21,11 @@ pub enum Key {
     FilterFlags,
     MaxNesting,
     MaxVariables,
+    ExceptionStringParamMaxLen,
 }
 
 /// Core declarations needed by the query parser, the filter surface and its diagnostic policy.
-pub const DIRECTIVES: [Directive; 7] = [
+pub const DIRECTIVES: [Directive; 8] = [
     Directive { name: "arg_separator.input", default: Some("&"), access: 6 },
     Directive { name: "display_errors", default: Some("1"), access: 7 },
     Directive { name: "error_include_args", default: Some("0"), access: 7 },
@@ -32,10 +33,11 @@ pub const DIRECTIVES: [Directive; 7] = [
     Directive { name: "filter.default_flags", default: Some(""), access: 6 },
     Directive { name: "max_input_nesting_level", default: Some("64"), access: 6 },
     Directive { name: "max_input_vars", default: Some("1000"), access: 6 },
+    Directive { name: "zend.exception_string_param_max_len", default: Some("15"), access: 7 },
 ];
 
 /// Core startup handler order, before extension INI registration.
-pub const REGISTRATION_ORDER: [Key; 7] = [
+pub const REGISTRATION_ORDER: [Key; 8] = [
     Key::DisplayErrors,
     Key::ErrorIncludeArgs,
     Key::Separators,
@@ -43,6 +45,7 @@ pub const REGISTRATION_ORDER: [Key; 7] = [
     Key::FilterFlags,
     Key::MaxNesting,
     Key::MaxVariables,
+    Key::ExceptionStringParamMaxLen,
 ];
 
 /// Looks up a supported Core directive without accepting case changes or embedded NUL suffixes.

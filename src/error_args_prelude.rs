@@ -179,12 +179,44 @@ pub(crate) fn error_args_declarations() -> Program {
                 s_if(
                     e_call("is_string", vec![e_var("value")]),
                     vec![
+                        s_assign(
+                            "maxLen",
+                            e_call(
+                                "ini_get",
+                                vec![e_str("zend.exception_string_param_max_len")],
+                            ),
+                        ),
+                        s_if(
+                            e_binop(e_var("maxLen"), BinOp::StrictEq, e_bool(false)),
+                            vec![s_assign("maxLen", e_int(15))],
+                            vec![],
+                            None,
+                        ),
+                        s_if(
+                            e_binop(e_var("maxLen"), BinOp::StrictEq, e_str("")),
+                            vec![s_assign("maxLen", e_int(15))],
+                            vec![],
+                            None,
+                        ),
+                        s_assign("maxLen", e_cast(CastType::Int, e_var("maxLen"))),
+                        s_if(
+                            e_binop(e_var("maxLen"), BinOp::Lt, e_int(0)),
+                            vec![s_assign("maxLen", e_int(15))],
+                            vec![],
+                            None,
+                        ),
+                        s_if(
+                            e_binop(e_var("maxLen"), BinOp::Gt, e_int(1_000_000)),
+                            vec![s_assign("maxLen", e_int(15))],
+                            vec![],
+                            None,
+                        ),
                         s_assign("length", e_call("strlen", vec![e_var("value")])),
                         s_assign(
                             "slice",
                             e_ternary(
-                                e_binop(e_var("length"), BinOp::Gt, e_int(15)),
-                                e_call("substr", vec![e_var("value"), e_int(0), e_int(15)]),
+                                e_binop(e_var("length"), BinOp::Gt, e_var("maxLen")),
+                                e_call("substr", vec![e_var("value"), e_int(0), e_var("maxLen")]),
                                 e_var("value"),
                             ),
                         ),
@@ -210,7 +242,7 @@ pub(crate) fn error_args_declarations() -> Program {
                             },
                         ),
                         s_if(
-                            e_binop(e_var("length"), BinOp::Gt, e_int(15)),
+                            e_binop(e_var("length"), BinOp::Gt, e_var("maxLen")),
                             vec![s_assign(
                                 "escaped",
                                 e_binop(e_var("escaped"), BinOp::Concat, e_str("...")),
