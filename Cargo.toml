@@ -6,7 +6,6 @@ default-run = "elephc"
 description = "A PHP-to-native AOT compiler"
 license = "MIT"
 repository = "https://github.com/illegalstudio/elephc"
-homepage = "https://github.com/illegalstudio/elephc"
 readme = "README.md"
 keywords = ["php", "compiler", "aot", "native", "codegen"]
 categories = ["compilers", "command-line-utilities"]
@@ -269,8 +268,6 @@ opt-level = 1
 opt-level = 3
 
 [workspace.dependencies]
-elephc-fileinfo = { path = "crates/elephc-fileinfo" }
-elephc-tidy = { path = "crates/elephc-tidy" }
 elephc-uri = { path = "crates/elephc-uri" }
 
 # mysqli needs three things the upstream `mysql` client tracks but does not expose — the OK
